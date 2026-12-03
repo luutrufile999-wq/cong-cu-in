@@ -1,0 +1,2392 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tính Diện Tích &amp; Báo Giá UV Định Hình v2.4 — Phát triển bởi Trương Lợi</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- PDF.js v3.11.174 CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .checkerboard-bg {
+      background-color: #e2e8f0;
+      background-image:
+        linear-gradient(45deg, #cbd5e1 25%, transparent 25%),
+        linear-gradient(-45deg, #cbd5e1 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #cbd5e1 75%),
+        linear-gradient(-45deg, transparent 75%, #cbd5e1 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+    input[type="range"] {
+      accent-color: #2563eb;
+    }
+    #preview-canvas {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col antialiased">
+
+  <!-- Thông báo Toast (không dùng alert) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0">
+    <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-slate-700">
+      <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+      <span id="toast-message" class="text-sm font-medium">Đã thực hiện thành công!</span>
+    </div>
+  </div>
+
+  <!-- HEADER & THƯƠNG HIỆU -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 flex items-center justify-center text-white shadow-md shrink-0">
+          <i data-lucide="layers" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-sm sm:text-base lg:text-lg font-extrabold text-slate-900 tracking-tight">
+              TÍNH DIỆN TÍCH &amp; BÁO GIÁ UV ĐỊNH HÌNH
+            </h1>
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm">
+              <i data-lucide="award" class="w-3.5 h-3.5"></i>
+              Phát triển bởi Trương Lợi • v2.4
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Công cụ đo diện tích tách lớp UV từ PDF &amp; dự toán chi phí in lụa
+          </p>
+        </div>
+      </div>
+
+      <!-- Các nút tiện ích trên Header -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-load-sample" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition cursor-pointer">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Tải bản vẽ mẫu</span>
+        </button>
+
+        <button id="btn-save-config" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition cursor-pointer">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          <span>Lưu cấu hình xưởng</span>
+        </button>
+
+        <button id="btn-reset-defaults" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition cursor-pointer">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          <span>Khôi phục mặc định</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- NỘI DUNG CHÍNH: 2 CỘT (55% TRÁI / 45% PHẢI) -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- ================= CỘT TRÁI (7/12 cột) ================= -->
+      <div class="lg:col-span-7 space-y-4">
+
+        <!-- Khung Kéo Thả / Chọn File PDF -->
+        <div id="drop-zone"
+          class="bg-white border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/30 rounded-2xl p-4 sm:p-5 text-center transition-all cursor-pointer group">
+          <input type="file" id="pdf-input" accept="application/pdf,.pdf" class="hidden" />
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 group-hover:scale-105 transition flex items-center justify-center shrink-0">
+              <i data-lucide="file-up" class="w-6 h-6"></i>
+            </div>
+            <div class="text-center sm:text-left">
+              <p class="text-sm font-bold text-slate-800">
+                Kéo thả file PDF tách lớp UV vào đây, hoặc <span class="text-blue-600 underline">chọn file từ máy tính</span>
+              </p>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Hỗ trợ file PDF 1 trang hoặc nhiều trang. Kéo chuột trực tiếp trên ảnh để khoanh vùng loại bỏ bo góc.
+              </p>
+            </div>
+            <div id="file-badge" class="hidden sm:ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold shrink-0">
+              <i data-lucide="file-check-2" class="w-4 h-4 text-emerald-600"></i>
+              <span id="file-name-display" class="truncate max-w-[180px]">file.pdf</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Khung Xem Trước Bản Phim & Công Cụ Khoanh Vùng -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+
+          <!-- Thanh điều hướng trang PDF & Công cụ Crop Box -->
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <!-- Điều hướng nhiều trang -->
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="scan-eye" class="w-4 h-4 text-blue-600"></i>
+                Soi bản phim UV
+              </span>
+
+              <div id="page-nav-bar" class="hidden inline-flex items-center bg-white border border-slate-300 rounded-xl overflow-hidden shadow-xs">
+                <button id="btn-prev-page" type="button"
+                  class="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer">
+                  &lt; Trang trước
+                </button>
+                <span id="page-indicator" class="px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 border-x border-slate-200">
+                  Trang 1 / 1
+                </span>
+                <button id="btn-next-page" type="button"
+                  class="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer">
+                  Trang sau &gt;
+                </button>
+              </div>
+            </div>
+
+            <!-- Nút đặt lại vùng chọn Crop Box & Tự động cắt bo góc -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="crop-status-badge" class="hidden text-[11px] font-bold text-blue-700 bg-blue-100 px-2 py-1 rounded-lg">
+                Đang khoanh vùng đo
+              </span>
+              <button id="btn-auto-crop-marks" type="button"
+                class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition cursor-pointer">
+                <i data-lucide="scissors" class="w-3.5 h-3.5"></i>
+                <span>Tự động cắt bỏ viền bo góc</span>
+              </button>
+              <button id="btn-reset-crop" type="button"
+                class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition cursor-pointer">
+                <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-blue-600"></i>
+                <span>Đặt lại vùng đo toàn trang</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Khu vực Canvas Xem Trước -->
+          <div class="p-3 sm:p-4 checkerboard-bg flex items-center justify-center min-h-[340px] sm:min-h-[440px] max-h-[580px] overflow-auto relative">
+            <div id="empty-preview-state" class="text-center max-w-md py-10 px-4">
+              <div class="w-12 h-12 rounded-2xl bg-white/90 shadow-sm flex items-center justify-center mx-auto mb-3 text-slate-400">
+                <i data-lucide="crop" class="w-6 h-6"></i>
+              </div>
+              <p class="text-sm font-bold text-slate-700">Chưa có file PDF nào được nạp</p>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Kéo thả file PDF bản phim UV vào khung phía trên, hoặc bấm nút <strong>"Tải bản vẽ mẫu"</strong> trên thanh công cụ để thử tính năng khoanh vùng loại bỏ dấu cắt.
+              </p>
+            </div>
+
+            <div id="canvas-container" class="hidden relative shadow-xl bg-white border border-slate-400 rounded-xs select-none">
+              <canvas id="preview-canvas" class="max-w-full h-auto block cursor-crosshair"></canvas>
+            </div>
+          </div>
+
+          <!-- Hướng dẫn thao tác nhanh dưới Canvas -->
+          <div class="px-4 py-2 bg-blue-50/70 border-t border-blue-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-blue-900">
+            <span class="flex items-center gap-1.5 font-medium">
+              <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
+              Mẹo: Nhấn giữ &amp; kéo chuột trên hình để khoanh vùng đo, loại bỏ dấu bo góc 4 góc và dòng ghi chú ngoài lề.
+            </span>
+            <span class="inline-flex items-center gap-1.5 font-semibold">
+              <span class="w-2.5 h-2.5 rounded-xs bg-red-500/70 border border-red-600 inline-block"></span>
+              Vùng tô đỏ = Diện tích tính UV
+            </span>
+          </div>
+
+          <!-- Thanh công cụ Ngưỡng mực đen, Đảo âm bản & Thông số kích thước PDF -->
+          <div class="p-4 bg-white border-t border-slate-200 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+              <div class="sm:col-span-8 space-y-1">
+                <div class="flex items-center justify-between">
+                  <label for="threshold-slider" class="text-xs font-bold text-slate-700">
+                    Ngưỡng nhận diện mực đen: <span id="threshold-value" class="text-blue-600 font-extrabold">128</span>
+                  </label>
+                  <span class="text-[11px] text-slate-400">Chuẩn K=100% giữ ở 128</span>
+                </div>
+                <input type="range" id="threshold-slider" min="0" max="255" value="128" class="w-full h-2 bg-slate-200 rounded-lg cursor-pointer" />
+              </div>
+
+              <div class="sm:col-span-4 flex sm:justify-end">
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 w-full sm:w-auto justify-center">
+                  <input type="checkbox" id="invert-selection" class="w-4 h-4 rounded text-blue-600" />
+                  <span class="text-xs font-bold text-slate-700">Đảo ngược (Phim âm bản)</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Thông tin kích thước PDF gốc & Diện tích vùng đang khoanh -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-xs">
+              <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/80 flex items-center justify-between">
+                <span class="text-slate-500 font-medium">Kích thước trang PDF:</span>
+                <span id="pdf-size-info" class="font-bold text-slate-800">— × — cm</span>
+              </div>
+              <div class="bg-blue-50/60 px-3 py-2 rounded-xl border border-blue-200/80 flex items-center justify-between">
+                <span class="text-blue-800 font-medium">Diện tích vùng đo (Crop):</span>
+                <span id="crop-size-info" class="font-bold text-blue-700">— cm² (— × — cm)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= CỘT PHẢI (5/12 cột) ================= -->
+      <div class="lg:col-span-5 space-y-4">
+
+        <!-- 1. BẢNG KẾT QUẢ ĐO DIỆN TÍCH & PHÂN TÍCH TÀI CHÍNH -->
+        <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white rounded-2xl p-5 shadow-lg border border-slate-700 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-blue-300 flex items-center gap-1.5">
+              <i data-lucide="calculator" class="w-4 h-4"></i>
+              Kết quả đo &amp; Phân tích giá báo khách
+            </span>
+            <span id="coverage-tier-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-700 text-slate-300">
+              Chưa có file
+            </span>
+          </div>
+
+          <!-- 3 Chỉ số đo cốt lõi -->
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="bg-white/10 rounded-xl p-2.5 border border-white/10">
+              <div class="text-[11px] text-slate-300">Phủ UV / tờ (cm²)</div>
+              <div class="text-base sm:text-lg font-extrabold text-white mt-0.5">
+                <span id="res-sheet-uv-cm2">0,0</span> <span class="text-[11px] font-normal text-slate-300">cm²</span>
+              </div>
+            </div>
+            <div class="bg-white/10 rounded-xl p-2.5 border border-white/10">
+              <div class="text-[11px] text-slate-300">Phủ UV / tờ (m²)</div>
+              <div class="text-base sm:text-lg font-extrabold text-cyan-300 mt-0.5">
+                <span id="res-sheet-uv-m2">0,0000</span> <span class="text-[11px] font-normal text-slate-300">m²</span>
+              </div>
+            </div>
+            <div class="bg-white/10 rounded-xl p-2.5 border border-white/10">
+              <div class="text-[11px] text-slate-300">Tỷ lệ phủ / tờ</div>
+              <div class="text-base sm:text-lg font-extrabold text-amber-300 mt-0.5">
+                <span id="res-coverage-pct">0,0</span><span class="text-xs font-bold">%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Thông số tổng đơn hàng & Mực UV -->
+          <div class="bg-black/30 rounded-xl p-3 border border-white/5 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">Tổng diện tích UV cả đơn:</span>
+              <span id="res-total-area-m2" class="text-sm font-bold text-white">0,00 m²</span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-white/10">
+              <span class="text-slate-400">Lượng mực UV cần dùng:</span>
+              <span class="font-bold text-emerald-400 text-right">
+                <span id="res-net-ink-kg">0,00</span> kg phủ + <span id="res-waste-ink-kg">0,00</span> kg khung = <span id="res-total-ink-kg" class="text-sm underline">0,00 kg</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Phân tích tài chính 3 phần rõ ràng -->
+          <div class="space-y-2 text-xs border-t border-white/15 pt-3">
+            <!-- (a) Chi tiết giá vốn -->
+            <div class="space-y-1 text-slate-300">
+              <div class="flex justify-between">
+                <span>• Tiền mực UV thực tế (<span id="res-net-ink-grams-lbl">0 g</span>):</span>
+                <span id="res-cost-net-ink" class="font-medium text-slate-100">0 đ</span>
+              </div>
+              <div class="flex justify-between">
+                <span>• Mực dính khung hao hụt (<span id="res-waste-ink-grams-lbl">0 g</span>):</span>
+                <span id="res-cost-waste-ink" class="font-medium text-slate-100">0 đ</span>
+              </div>
+              <div class="flex justify-between">
+                <span>• Phí xuất phim &amp; chụp khung bản lụa:</span>
+                <span id="res-cost-fixed" class="font-medium text-slate-100">0 đ</span>
+              </div>
+              <div class="flex justify-between">
+                <span>• Công kéo lụa &amp; sấy cơ bản:</span>
+                <span id="res-cost-base-run" class="font-medium text-slate-100">0 đ</span>
+              </div>
+              <div class="flex justify-between">
+                <span>• Phụ phí mảng lớn (<span id="res-surcharge-label">+0%</span>):</span>
+                <span id="res-cost-surcharge-run" class="font-medium text-amber-200">+0 đ</span>
+              </div>
+            </div>
+
+            <!-- (a) Tổng giá vốn sản xuất -->
+            <div class="flex justify-between items-center bg-white/5 px-3 py-2 rounded-lg border border-white/10">
+              <span class="font-bold text-slate-200">(a) Tổng giá vốn sản xuất:</span>
+              <span id="res-total-cost" class="text-sm font-extrabold text-white">0 đ</span>
+            </div>
+
+            <!-- (b) Tiền lợi nhuận thực tế -->
+            <div class="flex justify-between items-center bg-emerald-500/15 px-3 py-2 rounded-lg border border-emerald-400/25">
+              <span class="font-bold text-emerald-200">(b) Tiền lợi nhuận (<span id="res-profit-pct-label">25%</span>):</span>
+              <span id="res-profit-amount" class="text-sm font-extrabold text-emerald-300">+0 đ</span>
+            </div>
+
+            <!-- Cảnh báo áp dụng giá đơn tối thiểu -->
+            <div id="min-charge-alert" class="hidden flex items-center justify-between text-amber-300 bg-amber-500/15 px-3 py-1.5 rounded-lg border border-amber-400/30">
+              <span class="font-semibold flex items-center gap-1">
+                <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+                Đã áp dụng đơn tối thiểu:
+              </span>
+              <span id="res-min-charge-val" class="font-bold">250.000 đ</span>
+            </div>
+          </div>
+
+          <!-- (c) Tổng giá báo khách & Đơn giá báo khách / tờ -->
+          <div class="bg-blue-600/35 border border-blue-400/45 rounded-xl p-3.5 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-blue-200 font-semibold">(c) Đơn giá báo khách / tờ</div>
+              <div class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                <span id="res-unit-price">0</span> <span class="text-xs font-semibold text-blue-200">đ/tờ</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] uppercase tracking-wider text-slate-300 font-semibold">Tổng giá báo khách</div>
+              <div class="text-xl sm:text-2xl font-extrabold text-amber-300">
+                <span id="res-total-price">0</span> <span class="text-xs font-normal">đ</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hộp cảnh báo kỹ thuật thông minh -->
+          <div id="tech-warnings-box" class="hidden space-y-1.5"></div>
+
+          <!-- Nút thêm vào giỏ báo giá tổng hợp -->
+          <button id="btn-add-to-quote" type="button"
+            class="w-full py-2.5 px-4 bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>+ Thêm vào bảng báo giá</span>
+          </button>
+        </div>
+
+        <!-- 2. CẤU HÌNH KỸ THUẬT, CHI PHÍ VỐN & % LỢI NHUẬN -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+              <i data-lucide="sliders" class="w-4 h-4 text-blue-600"></i>
+              Thông số kỹ thuật, Giá vốn &amp; Lợi nhuận
+            </h2>
+          </div>
+
+          <!-- Tên mã hàng / Chi tiết -->
+          <div>
+            <label for="input-item-name" class="block text-xs font-bold text-slate-700 mb-1">
+              Tên mã hàng / Hạng mục báo giá
+            </label>
+            <input type="text" id="input-item-name" value="Hộp mỹ phẩm - Lớp phủ UV" placeholder="VD: Nắp hộp, Đáy hộp, Túi giấy..."
+              class="w-full text-xs font-semibold bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white" />
+          </div>
+
+          <!-- Khổ giấy chạy máy thực tế -->
+          <div class="pt-1">
+            <label for="select-sheet-size" class="block text-xs font-bold text-slate-700 mb-1">
+              Khổ giấy chạy máy thực tế
+            </label>
+            <select id="select-sheet-size"
+              class="w-full text-xs font-semibold bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white">
+              <option value="pdf">Theo kích thước trang PDF</option>
+              <option value="36x51">36 × 51 cm</option>
+              <option value="54x79">54 × 79 cm</option>
+              <option value="65x86">65 × 86 cm</option>
+              <option value="72x102">72 × 102 cm</option>
+              <option value="79x109">79 × 109 cm</option>
+              <option value="custom">Tự nhập rộng × cao (cm)...</option>
+            </select>
+          </div>
+
+          <!-- Ô tự nhập khổ giấy (hiện khi chọn Custom) -->
+          <div id="custom-sheet-wrapper" class="hidden grid grid-cols-2 gap-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+            <div>
+              <label for="input-custom-sheet-w" class="block text-[11px] font-medium text-slate-500 mb-1">Chiều rộng giấy (cm)</label>
+              <input type="number" id="input-custom-sheet-w" value="54" step="0.5" min="1"
+                class="w-full text-xs font-bold bg-white border border-slate-300 rounded-lg px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label for="input-custom-sheet-h" class="block text-[11px] font-medium text-slate-500 mb-1">Chiều cao giấy (cm)</label>
+              <input type="number" id="input-custom-sheet-h" value="79" step="0.5" min="1"
+                class="w-full text-xs font-bold bg-white border border-slate-300 rounded-lg px-2.5 py-1.5" />
+            </div>
+          </div>
+
+          <!-- TÁCH RIÊNG 2 MỤC ĐỘC LẬP: CHỌN HỆ LƯỚI & LOẠI LỤA KÉO + LOẠI MỰC UV -->
+          <div class="space-y-3 pt-2.5 border-t border-slate-100">
+
+            <!-- Mục 1: CHỌN HỆ LƯỚI & LOẠI LỤA KÉO -->
+            <div class="bg-blue-50/60 border border-blue-200/90 rounded-xl p-3 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-blue-950 flex items-center gap-1.5">
+                  <i data-lucide="grid" class="w-3.5 h-3.5 text-blue-600"></i>
+                  1. Chọn hệ lưới &amp; loại lụa kéo
+                </span>
+                <span class="text-[10px] font-semibold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">
+                  Quyết định định mức g/m²
+                </span>
+              </div>
+
+              <!-- Segmented Toggle: Hệ Mesh (sợi/inch) vs Hệ T (sợi/cm) -->
+              <div class="grid grid-cols-2 p-1 bg-blue-100/90 border border-blue-200 rounded-xl gap-1" role="group" aria-label="Chọn hệ đo mắt lưới">
+                <button id="btn-unit-mesh" type="button"
+                  class="py-1.5 px-2 text-xs font-extrabold rounded-lg transition cursor-pointer bg-blue-600 text-white shadow-xs">
+                  Hệ Mesh (sợi/inch)
+                </button>
+                <button id="btn-unit-t" type="button"
+                  class="py-1.5 px-2 text-xs font-bold rounded-lg transition cursor-pointer text-blue-900 hover:bg-white/60">
+                  Hệ T (sợi/cm)
+                </button>
+              </div>
+
+              <!-- Dropdown chọn đầu lụa + Ô Định mức tiêu hao (g/m²) -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                <div class="sm:col-span-8">
+                  <label for="select-mesh-type" class="block text-[11px] font-medium text-slate-600 mb-1">
+                    Chọn đầu lụa tại xưởng
+                  </label>
+                  <select id="select-mesh-type"
+                    class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-slate-800 focus:outline-none focus:border-blue-500">
+                  </select>
+                </div>
+                <div class="sm:col-span-4">
+                  <label for="input-ink-gsm" class="block text-[11px] font-bold text-blue-900 mb-1">
+                    Định mức (g/m²)
+                  </label>
+                  <input type="number" id="input-ink-gsm" value="58" step="1" min="1"
+                    class="w-full text-xs font-extrabold bg-white border border-blue-300 rounded-xl px-2.5 py-2 text-blue-900 text-right focus:outline-none focus:border-blue-600" />
+                </div>
+              </div>
+
+              <!-- Dòng quy đổi tự động 1 T = 2.54 Mesh -->
+              <div class="flex items-center justify-between gap-2 bg-white/80 border border-blue-200/80 rounded-lg px-2.5 py-1.5 text-[11px]">
+                <span id="mesh-conversion-text" class="font-semibold text-blue-900 flex items-center gap-1.5">
+                  <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
+                  Quy đổi: 120 Mesh ≈ 47.2 T
+                </span>
+                <span class="text-[10px] font-bold text-slate-500 shrink-0">1 T = 2,54 Mesh</span>
+              </div>
+            </div>
+
+            <!-- Mục 2: LOẠI MỰC UV -->
+            <div class="bg-amber-50/60 border border-amber-200/90 rounded-xl p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-amber-950 flex items-center gap-1.5">
+                  <i data-lucide="droplets" class="w-3.5 h-3.5 text-amber-600"></i>
+                  2. Loại mực UV
+                </span>
+                <span class="text-[10px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                  Quyết định đơn giá đ/kg
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                <div class="sm:col-span-7">
+                  <label for="select-ink-type" class="block text-[11px] font-medium text-slate-600 mb-1">
+                    Chọn loại mực / hiệu ứng UV
+                  </label>
+                  <select id="select-ink-type"
+                    class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-slate-800 focus:outline-none focus:border-amber-500">
+                    <option value="uv_gloss" selected>UV Bóng định hình (180.000 đ/kg)</option>
+                    <option value="uv_sand">UV Cát nhám (260.000 đ/kg)</option>
+                    <option value="uv_coral">UV San hô (290.000 đ/kg)</option>
+                    <option value="uv_ray">UV Tia chiết quang (320.000 đ/kg)</option>
+                    <option value="uv_metallic">UV Ánh kim (350.000 đ/kg)</option>
+                    <option value="uv_glitter">UV Kim tuyến hạt 1/360 (380.000 đ/kg)</option>
+                    <option value="uv_white">UV Màu trắng (240.000 đ/kg)</option>
+                    <option value="uv_black">UV Màu đen (230.000 đ/kg)</option>
+                    <option value="uv_custom">Loại mực UV khác (tự nhập giá)</option>
+                  </select>
+                </div>
+                <div class="sm:col-span-5">
+                  <label for="input-ink-price" class="block text-[11px] font-bold text-amber-950 mb-1">
+                    Đơn giá mực (đ/kg)
+                  </label>
+                  <input type="text" inputmode="numeric" id="input-ink-price" value="180.000"
+                    class="formatted-int-input w-full text-xs font-extrabold bg-white border border-amber-300 rounded-xl px-2.5 py-2 text-amber-950 text-right focus:outline-none focus:border-amber-600" />
+                </div>
+              </div>
+
+              <!-- Dòng gợi ý loại lụa phù hợp (tự đổi Mesh/T theo hệ đang chọn, không ghi đè lựa chọn lụa) -->
+              <div id="ink-mesh-hint" class="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-100/80 border border-amber-300/70 rounded-lg px-2.5 py-1.5">
+                <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+                <span id="ink-mesh-hint-text">Gợi ý (Hệ Mesh): Thường dùng lụa 100 – 140 Mesh</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bề mặt giấy & Hệ số hút keo -->
+          <div class="pt-2 border-t border-slate-100">
+            <span class="block text-xs font-bold text-slate-700 mb-1.5">Bề mặt giấy &amp; Hệ số hút keo</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:border-blue-400">
+                <input type="radio" name="paper-surface" value="1.0" checked class="text-blue-600" />
+                <span class="text-[11px] font-semibold text-slate-700 leading-tight">Đã cán màng (+0%)</span>
+              </label>
+              <label class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:border-blue-400">
+                <input type="radio" name="paper-surface" value="1.25" class="text-blue-600" />
+                <span class="text-[11px] font-semibold text-slate-700 leading-tight">Giấy thô / Mỹ thuật / Kraft hút keo (+25%)</span>
+              </label>
+            </div>
+            <div class="mt-2 flex items-center justify-between bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+              <label for="input-surface-factor" class="text-[11px] font-medium text-slate-600">
+                Hệ số hút keo thực tế (có thể chỉnh tay):
+              </label>
+              <div class="flex items-center gap-1">
+                <input type="number" id="input-surface-factor" value="1.00" step="0.05" min="0.8" max="2.5"
+                  class="w-16 text-right text-xs font-extrabold bg-white border border-slate-300 rounded-lg px-2 py-1 text-slate-800 focus:outline-none focus:border-blue-500" />
+                <span class="text-xs font-bold text-slate-500">x</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bảng Chi Phí Vốn & Số Lượng (Có định dạng dấu chấm hàng nghìn) -->
+          <div class="space-y-2.5 pt-2 border-t border-slate-100">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="input-qty" class="block text-[11px] font-bold text-slate-700 mb-1">Số lượng tờ in (tờ)</label>
+                <input type="text" inputmode="numeric" id="input-qty" value="1.000"
+                  class="formatted-int-input w-full text-xs font-extrabold bg-blue-50/50 border border-blue-300 rounded-xl px-3 py-2 text-blue-900 focus:outline-none focus:border-blue-600 focus:bg-white" />
+              </div>
+              <div>
+                <label for="input-frame-waste" class="block text-[11px] font-bold text-slate-700 mb-1">Hao hụt mực dính khung (g/bài)</label>
+                <input type="text" inputmode="numeric" id="input-frame-waste" value="100"
+                  class="formatted-int-input w-full text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5">
+              <div>
+                <label for="input-fixed-cost" class="block text-[11px] font-medium text-slate-600 mb-1">Phim &amp; chụp khung (đ/bài)</label>
+                <input type="text" inputmode="numeric" id="input-fixed-cost" value="150.000"
+                  class="formatted-int-input w-full text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white" />
+              </div>
+              <div>
+                <label for="input-run-price" class="block text-[11px] font-medium text-slate-600 mb-1">Kéo &amp; sấy cơ bản (đ/tờ)</label>
+                <input type="text" inputmode="numeric" id="input-run-price" value="200"
+                  class="formatted-int-input w-full text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white" />
+              </div>
+              <div>
+                <label for="input-min-charge" class="block text-[11px] font-medium text-slate-600 mb-1">Đơn tối thiểu (đ/bài)</label>
+                <input type="text" inputmode="numeric" id="input-min-charge" value="250.000"
+                  class="formatted-int-input w-full text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white" />
+              </div>
+            </div>
+
+            <!-- BẢNG CÀI ĐẶT THÔNG SỐ ĐỘ PHỦ % & PHỤ PHÍ MẢNG LỚN -->
+            <div class="pt-2.5 border-t border-slate-100 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                  <input type="checkbox" id="chk-auto-surcharge" checked class="w-4 h-4 rounded text-blue-600" />
+                  <span class="text-xs font-extrabold text-slate-800">
+                    Bảng cài thông số độ phủ % &amp; phụ phí mảng lớn
+                  </span>
+                </label>
+                <button id="btn-add-tier" type="button"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition cursor-pointer">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>Thêm mức</span>
+                </button>
+              </div>
+
+              <div id="surcharge-tiers-wrapper" class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/60 transition-opacity">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-slate-100 text-slate-600 border-b border-slate-200 text-[11px]">
+                      <th class="py-1.5 px-2.5 font-bold">Mức độ phủ UV trên tờ</th>
+                      <th class="py-1.5 px-2 font-bold text-right">Phụ phí kéo &amp; sấy</th>
+                      <th class="py-1.5 px-1.5 w-7"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="surcharge-tiers-body" class="divide-y divide-slate-200/80 bg-white"></tbody>
+                </table>
+              </div>
+              <p class="text-[11px] text-slate-500 leading-snug">
+                Các mốc % tự động nối liền nhau. Dòng tô sáng xanh dương là mức đang áp dụng cho file PDF hiện tại.
+              </p>
+            </div>
+          </div>
+
+          <!-- MỤC % LỢI NHUẬN DỰ KIẾN -->
+          <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="input-profit-pct" class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+                <i data-lucide="trending-up" class="w-4 h-4 text-emerald-600"></i>
+                % Lợi nhuận dự kiến
+              </label>
+              <div class="flex items-center gap-1">
+                <input type="number" id="input-profit-pct" value="25" min="0" max="300" step="1"
+                  class="w-16 text-right text-xs font-extrabold bg-white border border-emerald-300 rounded-lg px-2 py-1 text-emerald-900 focus:outline-none focus:border-emerald-600" />
+                <span class="text-xs font-bold text-emerald-800">%</span>
+              </div>
+            </div>
+            <input type="range" id="slider-profit-pct" min="0" max="100" value="25"
+              class="w-full h-2 bg-emerald-200 rounded-lg cursor-pointer accent-emerald-600" />
+            <div class="flex justify-between text-[10px] font-medium text-emerald-700">
+              <span>0% (Hòa vốn)</span>
+              <span>25% (Tiêu chuẩn)</span>
+              <span>50%</span>
+              <span>100%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. GIỎ BÁO GIÁ TỔNG HỢP NHIỀU MÃ HÀNG & TIN NHẮN ZALO -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+              <i data-lucide="clipboard-list" class="w-4 h-4 text-emerald-600"></i>
+              Giỏ báo giá nhiều mã hàng (<span id="quote-items-count">0</span> mã)
+            </h2>
+            <button id="btn-clear-quote" type="button"
+              class="hidden text-xs font-semibold text-rose-600 hover:underline cursor-pointer">
+              Xóa tất cả
+            </button>
+          </div>
+
+          <!-- Bảng danh sách mã hàng đã thêm -->
+          <div id="quote-table-wrapper" class="hidden overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600 border-b border-slate-200">
+                  <th class="py-2 px-2.5 font-bold">Hạng mục / Mực &amp; Lụa</th>
+                  <th class="py-2 px-2 font-bold text-right">SL / Phủ</th>
+                  <th class="py-2 px-2 font-bold text-right">Mực</th>
+                  <th class="py-2 px-2.5 font-bold text-right">Thành tiền</th>
+                  <th class="py-2 px-1.5"></th>
+                </tr>
+              </thead>
+              <tbody id="quote-table-body" class="divide-y divide-slate-100"></tbody>
+              <tfoot>
+                <tr class="bg-emerald-50/70 font-extrabold text-slate-900 border-t border-slate-200">
+                  <td colspan="3" class="py-2 px-2.5 text-right">TỔNG CỘNG ĐƠN HÀNG:</td>
+                  <td id="quote-grand-total" class="py-2 px-2.5 text-right text-emerald-700">0 đ</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <!-- Khung xem trước nội dung tin nhắn Zalo -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="zalo-preview-text" class="text-xs font-bold text-slate-700">
+                Nội dung báo giá gửi Zalo (Tự động cập nhật)
+              </label>
+            </div>
+            <textarea id="zalo-preview-text" rows="7" readonly
+              class="w-full text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl p-3 text-slate-800 focus:outline-none leading-relaxed"></textarea>
+
+            <button id="btn-copy-zalo" type="button"
+              class="w-full py-3 px-4 bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-slate-950 font-extrabold text-sm rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              <span>Sao chép báo giá gửi Zalo</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- FOOTER BẢN QUYỀN -->
+  <footer class="bg-white border-t border-slate-200 mt-8">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div class="font-semibold text-slate-700">
+        Phát triển bởi <span class="text-blue-700 font-bold">Trương Lợi</span> • v2.4 — Giải pháp tính giá in ấn &amp; gia công sau in.
+      </div>
+      <div>
+        Xử lý trực tiếp trên trình duyệt, bảo mật tuyệt đối file thiết kế.
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Khởi tạo icons
+    lucide.createIcons();
+
+    // Cấu hình PDF.js Worker v3.11.174
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    const STORAGE_KEY = 'truong_loi_uv_calc_v2_4_config';
+
+    // Dữ liệu 2 hệ lưới: Hệ Mesh (sợi/inch) và Hệ T (sợi/cm) với định mức tiêu hao riêng biệt
+    const MESH_SYSTEM_PRESETS = {
+      mesh: {
+        m_160_180: {
+          optionLabel: 'Lụa 160 – 180 Mesh (~63T–71T) — UV lớp mỏng, chữ nhỏ (38 g/m²)',
+          shortLabel: 'Lụa 160 – 180 Mesh',
+          gsm: 38,
+          conversion: '160–180 Mesh ≈ 63.0–70.9 T'
+        },
+        m_140_150: {
+          optionLabel: 'Lụa 140 – 150 Mesh (~55T–59T) — UV mỏng-vừa, vd: 59T/150 (48 g/m²)',
+          shortLabel: 'Lụa 140 – 150 Mesh',
+          gsm: 48,
+          conversion: '140–150 Mesh ≈ 55.1–59.1 T'
+        },
+        m_120: {
+          optionLabel: 'Lụa 120 Mesh (~47T) — UV bóng dày tiêu chuẩn, ánh kim (58 g/m²)',
+          shortLabel: 'Lụa 120 Mesh',
+          gsm: 58,
+          conversion: '120 Mesh ≈ 47.2 T'
+        },
+        m_100: {
+          optionLabel: 'Lụa 100 Mesh (~39T–40T) — UV dày, UV cát, san hô, tia (70 g/m²)',
+          shortLabel: 'Lụa 100 Mesh',
+          gsm: 70,
+          conversion: '100 Mesh ≈ 39.4 T'
+        },
+        m_80_90: {
+          optionLabel: 'Lụa 80 – 90 Mesh (~31T–35T) — UV nổi cao, UV cát thô (88 g/m²)',
+          shortLabel: 'Lụa 80 – 90 Mesh',
+          gsm: 88,
+          conversion: '80–90 Mesh ≈ 31.5–35.4 T'
+        },
+        m_60_70: {
+          optionLabel: 'Lụa 60 – 70 Mesh (~24T–28T) — UV kim tuyến hạt 360, nổi siêu dày (115 g/m²)',
+          shortLabel: 'Lụa 60 – 70 Mesh',
+          gsm: 115,
+          conversion: '60–70 Mesh ≈ 23.6–27.6 T'
+        }
+      },
+      t: {
+        t_160_180: {
+          optionLabel: 'Lụa 160T – 180T (~405–455 Mesh) — Kéo siêu mỏng, viền cực mảnh (13 g/m²)',
+          shortLabel: 'Lụa 160T – 180T',
+          gsm: 13,
+          conversion: '160T–180T ≈ 406–457 Mesh'
+        },
+        t_140: {
+          optionLabel: 'Lụa 140T (~355 Mesh) — UV bóng lớp mỏng, nét mảnh (17 g/m²)',
+          shortLabel: 'Lụa 140T',
+          gsm: 17,
+          conversion: '140T ≈ 355.6 Mesh'
+        },
+        t_120: {
+          optionLabel: 'Lụa 120T (~305 Mesh) — UV bóng tiêu chuẩn, logo, chữ nhỏ (22 g/m²)',
+          shortLabel: 'Lụa 120T',
+          gsm: 22,
+          conversion: '120T ≈ 304.8 Mesh'
+        },
+        t_100: {
+          optionLabel: 'Lụa 100T (~254 Mesh) — UV bóng mảng vừa & lớn, căng bóng (28 g/m²)',
+          shortLabel: 'Lụa 100T',
+          gsm: 28,
+          conversion: '100T ≈ 254.0 Mesh'
+        },
+        t_80_90: {
+          optionLabel: 'Lụa 80T – 90T (~200–230 Mesh) — UV nổi vừa, UV cát mịn (40 g/m²)',
+          shortLabel: 'Lụa 80T – 90T',
+          gsm: 40,
+          conversion: '80T–90T ≈ 203–229 Mesh'
+        },
+        t_60_70: {
+          optionLabel: 'Lụa 60T – 70T (~150–180 Mesh) — UV nổi 3D cao, UV cát/kim tuyến (55 g/m²)',
+          shortLabel: 'Lụa 60T – 70T',
+          gsm: 55,
+          conversion: '60T–70T ≈ 152–178 Mesh'
+        }
+      }
+    };
+
+    // Mục 2: Đơn giá mặc định (VNĐ/kg) & gợi ý đầu lụa tương thích riêng cho từng hệ Mesh và T
+    const DEFAULT_INK_PRESETS = {
+      uv_gloss: {
+        label: 'UV Bóng định hình',
+        price: 180000,
+        hintMesh: 'Gợi ý (Hệ Mesh): Thường dùng lụa 100 – 140 Mesh tùy độ dày',
+        hintT: 'Gợi ý (Hệ T): Thường dùng lụa 100T – 140T tùy độ dày'
+      },
+      uv_sand: {
+        label: 'UV Cát nhám',
+        price: 260000,
+        hintMesh: 'Gợi ý (Hệ Mesh): Thường dùng lụa 80 – 100 Mesh',
+        hintT: 'Gợi ý (Hệ T): Thường dùng lụa 60T – 90T'
+      },
+      uv_coral: {
+        label: 'UV San hô',
+        price: 290000,
+        hintMesh: 'Gợi ý (Hệ Mesh): Thường dùng lụa 100 – 120 Mesh',
+        hintT: 'Gợi ý (Hệ T): Thường dùng lụa 60T – 80T'
+      },
+      uv_ray: {
+        label: 'UV Tia chiết quang',
+        price: 320000,
+        hintMesh: 'Gợi ý (Hệ Mesh): Thường dùng lụa 100 – 120 Mesh',
+        hintT: 'Gợi ý (Hệ T): Thường dùng lụa 80T – 100T'
+      },
+      uv_metallic: {
+        label: 'UV Ánh kim',
+        price: 350000,
+        hintMesh: 'Gợi ý (Hệ Mesh): Thường dùng lụa 100 – 120 Mesh',
+        hintT: 'Gợi ý (Hệ T): Thường dùng lụa 60T – 80T'
+      },
+      uv_glitter: {
+        label: 'UV Kim tuyến hạt 1/360',
+        price: 380000,
+        hintMesh: 'Gợi ý (Hệ Mesh): Thường dùng lụa 60 – 70 Mesh để thoát hạt 360',
+        hintT: 'Gợi ý (Hệ T): Cần lưới thưa 24T – 35T (tương đương 60–90 Mesh)'
+      },
+      uv_white: {
+        label: 'UV Màu trắng',
+        price: 240000,
+        hintMesh: 'Gợi ý (Hệ Mesh): Thường dùng lụa 100 – 120 Mesh',
+        hintT: 'Gợi ý (Hệ T): Thường dùng lụa 80T – 120T'
+      },
+      uv_black: {
+        label: 'UV Màu đen',
+        price: 230000,
+        hintMesh: 'Gợi ý (Hệ Mesh): Thường dùng lụa 100 – 120 Mesh',
+        hintT: 'Gợi ý (Hệ T): Thường dùng lụa 80T – 120T'
+      },
+      uv_custom: {
+        label: 'Loại mực UV khác',
+        price: null,
+        hintMesh: 'Nhập đơn giá mực thực tế và chọn đầu lụa Mesh tương ứng phía trên',
+        hintT: 'Nhập đơn giá mực thực tế và chọn đầu lụa hệ T tương ứng phía trên'
+      }
+    };
+
+    // Danh sách bậc phụ phí mảng lớn mặc định
+    const DEFAULT_SURCHARGE_TIERS = [
+      { maxPct: 15, surchargePct: 0, label: 'Phủ ít / Logo nhỏ' },
+      { maxPct: 40, surchargePct: 20, label: 'Phủ trung bình' },
+      { maxPct: 70, surchargePct: 35, label: 'Phủ mảng lớn' },
+      { maxPct: null, surchargePct: 50, label: 'Phủ kín / Tràn nền' }
+    ];
+
+    function buildDefaultGsmMaps() {
+      const mesh = {};
+      const t = {};
+      Object.keys(MESH_SYSTEM_PRESETS.mesh).forEach((k) => {
+        mesh[k] = MESH_SYSTEM_PRESETS.mesh[k].gsm;
+      });
+      Object.keys(MESH_SYSTEM_PRESETS.t).forEach((k) => {
+        t[k] = MESH_SYSTEM_PRESETS.t[k].gsm;
+      });
+      return { mesh, t };
+    }
+
+    function buildDefaultInkPriceMap() {
+      const map = {};
+      Object.keys(DEFAULT_INK_PRESETS).forEach((k) => {
+        if (DEFAULT_INK_PRESETS[k].price !== null) {
+          map[k] = DEFAULT_INK_PRESETS[k].price;
+        }
+      });
+      return map;
+    }
+
+    const DEFAULT_CONFIG = {
+      sheetSize: 'pdf',
+      customSheetW: 54,
+      customSheetH: 79,
+      paperSurface: '1.0',
+      surfaceFactor: 1.0,
+      meshUnitSystem: 'mesh', // Mặc định Hệ Mesh (sợi/inch)
+      selectedMeshKeyBySystem: {
+        mesh: 'm_120',
+        t: 't_120'
+      },
+      gsmMapsBySystem: buildDefaultGsmMaps(),
+      inkType: 'uv_gloss',
+      inkPriceMap: buildDefaultInkPriceMap(),
+      customInkPrice: 180000,
+      frameWaste: 100,
+      qty: 1000,
+      fixedCost: 150000,
+      runPrice: 200,
+      minCharge: 250000,
+      autoSurcharge: true,
+      surchargeTiers: JSON.parse(JSON.stringify(DEFAULT_SURCHARGE_TIERS)),
+      profitPct: 25,
+      threshold: 128,
+      invert: false
+    };
+
+    // Trạng thái ứng dụng
+    const state = {
+      pdfDoc: null,
+      fileName: '',
+      currentPage: 1,
+      numPages: 0,
+      renderScale: 2.5,
+      pdfWidthCm: 0,
+      pdfHeightCm: 0,
+      baseImageData: null,
+      canvasWidth: 0,
+      canvasHeight: 0,
+      cropBox: { x1: 0, y1: 0, x2: 1, y2: 1 },
+      isDraggingCrop: false,
+      dragStart: { x: 0, y: 0 },
+      meshUnitSystem: 'mesh',
+      selectedMeshKeyBySystem: { mesh: 'm_120', t: 't_120' },
+      gsmMapsBySystem: buildDefaultGsmMaps(),
+      inkPriceMap: buildDefaultInkPriceMap(),
+      surchargeTiers: JSON.parse(JSON.stringify(DEFAULT_SURCHARGE_TIERS)),
+      activeTierIndex: -1,
+      currentCalc: null,
+      quoteItems: []
+    };
+
+    // Tham chiếu các phần tử DOM
+    const el = {
+      dropZone: document.getElementById('drop-zone'),
+      pdfInput: document.getElementById('pdf-input'),
+      fileBadge: document.getElementById('file-badge'),
+      fileNameDisplay: document.getElementById('file-name-display'),
+
+      btnLoadSample: document.getElementById('btn-load-sample'),
+      btnSaveConfig: document.getElementById('btn-save-config'),
+      btnResetDefaults: document.getElementById('btn-reset-defaults'),
+
+      pageNavBar: document.getElementById('page-nav-bar'),
+      btnPrevPage: document.getElementById('btn-prev-page'),
+      pageIndicator: document.getElementById('page-indicator'),
+      btnNextPage: document.getElementById('btn-next-page'),
+
+      cropStatusBadge: document.getElementById('crop-status-badge'),
+      btnAutoCropMarks: document.getElementById('btn-auto-crop-marks'),
+      btnResetCrop: document.getElementById('btn-reset-crop'),
+
+      emptyPreviewState: document.getElementById('empty-preview-state'),
+      canvasContainer: document.getElementById('canvas-container'),
+      previewCanvas: document.getElementById('preview-canvas'),
+
+      thresholdSlider: document.getElementById('threshold-slider'),
+      thresholdValue: document.getElementById('threshold-value'),
+      invertSelection: document.getElementById('invert-selection'),
+      pdfSizeInfo: document.getElementById('pdf-size-info'),
+      cropSizeInfo: document.getElementById('crop-size-info'),
+
+      // Kết quả hiển thị
+      coverageTierBadge: document.getElementById('coverage-tier-badge'),
+      resSheetUvCm2: document.getElementById('res-sheet-uv-cm2'),
+      resSheetUvM2: document.getElementById('res-sheet-uv-m2'),
+      resCoveragePct: document.getElementById('res-coverage-pct'),
+      resTotalAreaM2: document.getElementById('res-total-area-m2'),
+      resNetInkKg: document.getElementById('res-net-ink-kg'),
+      resWasteInkKg: document.getElementById('res-waste-ink-kg'),
+      resTotalInkKg: document.getElementById('res-total-ink-kg'),
+      resNetInkGramsLbl: document.getElementById('res-net-ink-grams-lbl'),
+      resWasteInkGramsLbl: document.getElementById('res-waste-ink-grams-lbl'),
+      resCostNetInk: document.getElementById('res-cost-net-ink'),
+      resCostWasteInk: document.getElementById('res-cost-waste-ink'),
+      resCostFixed: document.getElementById('res-cost-fixed'),
+      resCostBaseRun: document.getElementById('res-cost-base-run'),
+      resSurchargeLabel: document.getElementById('res-surcharge-label'),
+      resCostSurchargeRun: document.getElementById('res-cost-surcharge-run'),
+      resTotalCost: document.getElementById('res-total-cost'),
+      resProfitPctLabel: document.getElementById('res-profit-pct-label'),
+      resProfitAmount: document.getElementById('res-profit-amount'),
+      minChargeAlert: document.getElementById('min-charge-alert'),
+      resMinChargeVal: document.getElementById('res-min-charge-val'),
+      resUnitPrice: document.getElementById('res-unit-price'),
+      resTotalPrice: document.getElementById('res-total-price'),
+      techWarningsBox: document.getElementById('tech-warnings-box'),
+      btnAddToQuote: document.getElementById('btn-add-to-quote'),
+
+      // Form cấu hình
+      inputItemName: document.getElementById('input-item-name'),
+      selectSheetSize: document.getElementById('select-sheet-size'),
+      customSheetWrapper: document.getElementById('custom-sheet-wrapper'),
+      inputCustomSheetW: document.getElementById('input-custom-sheet-w'),
+      inputCustomSheetH: document.getElementById('input-custom-sheet-h'),
+      inputSurfaceFactor: document.getElementById('input-surface-factor'),
+
+      btnUnitMesh: document.getElementById('btn-unit-mesh'),
+      btnUnitT: document.getElementById('btn-unit-t'),
+      selectMeshType: document.getElementById('select-mesh-type'),
+      inputInkGsm: document.getElementById('input-ink-gsm'),
+      meshConversionText: document.getElementById('mesh-conversion-text'),
+
+      selectInkType: document.getElementById('select-ink-type'),
+      inputInkPrice: document.getElementById('input-ink-price'),
+      inkMeshHint: document.getElementById('ink-mesh-hint'),
+      inkMeshHintText: document.getElementById('ink-mesh-hint-text'),
+
+      inputFrameWaste: document.getElementById('input-frame-waste'),
+      inputQty: document.getElementById('input-qty'),
+      inputFixedCost: document.getElementById('input-fixed-cost'),
+      inputRunPrice: document.getElementById('input-run-price'),
+      inputMinCharge: document.getElementById('input-min-charge'),
+      chkAutoSurcharge: document.getElementById('chk-auto-surcharge'),
+      btnAddTier: document.getElementById('btn-add-tier'),
+      surchargeTiersWrapper: document.getElementById('surcharge-tiers-wrapper'),
+      surchargeTiersBody: document.getElementById('surcharge-tiers-body'),
+      inputProfitPct: document.getElementById('input-profit-pct'),
+      sliderProfitPct: document.getElementById('slider-profit-pct'),
+
+      // Giỏ báo giá & Zalo
+      quoteItemsCount: document.getElementById('quote-items-count'),
+      btnClearQuote: document.getElementById('btn-clear-quote'),
+      quoteTableWrapper: document.getElementById('quote-table-wrapper'),
+      quoteTableBody: document.getElementById('quote-table-body'),
+      quoteGrandTotal: document.getElementById('quote-grand-total'),
+      zaloPreviewText: document.getElementById('zalo-preview-text'),
+      btnCopyZalo: document.getElementById('btn-copy-zalo'),
+
+      toast: document.getElementById('toast'),
+      toastMessage: document.getElementById('toast-message')
+    };
+
+    // Định dạng số nguyên với dấu chấm phân cách hàng nghìn (VD: 1.000, 180.000, 250.000)
+    function formatDots(num) {
+      const n = Math.max(0, Math.round(Number(num) || 0));
+      return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function parseFormattedInt(inputOrStr) {
+      const raw = typeof inputOrStr === 'string' ? inputOrStr : (inputOrStr ? inputOrStr.value : '0');
+      const digits = raw.replace(/\D/g, '');
+      return digits ? parseInt(digits, 10) : 0;
+    }
+
+    function setFormattedInputValue(inputEl, num) {
+      inputEl.value = formatDots(num);
+    }
+
+    // Gắn xử lý định dạng dấu chấm hàng nghìn theo thời gian thực & giữ đúng vị trí con trỏ
+    function bindThousandSeparatorInputs() {
+      document.querySelectorAll('.formatted-int-input').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const oldVal = inp.value;
+          const selStart = inp.selectionStart || 0;
+          const digitsBeforeCursor = oldVal.slice(0, selStart).replace(/\D/g, '').length;
+
+          const rawDigits = oldVal.replace(/\D/g, '');
+          if (!rawDigits) {
+            inp.value = '0';
+            inp.setSelectionRange(1, 1);
+            if (inp.id === 'input-ink-price' && el.selectInkType.value !== 'uv_custom') {
+              state.inkPriceMap[el.selectInkType.value] = 0;
+            }
+            recalculateAll();
+            return;
+          }
+
+          const numVal = parseInt(rawDigits, 10);
+          const formatted = formatDots(numVal);
+          inp.value = formatted;
+
+          if (inp.id === 'input-ink-price' && el.selectInkType.value !== 'uv_custom') {
+            state.inkPriceMap[el.selectInkType.value] = numVal;
+          }
+
+          let newPos = 0;
+          let seenDigits = 0;
+          while (newPos < formatted.length && seenDigits < digitsBeforeCursor) {
+            if (/\d/.test(formatted[newPos])) {
+              seenDigits++;
+            }
+            newPos++;
+          }
+          inp.setSelectionRange(newPos, newPos);
+          recalculateAll();
+        });
+
+        inp.addEventListener('focus', () => {
+          if (inp.value === '0') {
+            inp.select();
+          }
+        });
+      });
+    }
+
+    // Định dạng tiền tệ & số thập phân hiển thị
+    function fmtVND(val) {
+      return Math.round(val).toLocaleString('vi-VN');
+    }
+
+    function fmtNum(val, dec = 1) {
+      return Number(val).toLocaleString('vi-VN', {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      });
+    }
+
+    // Hiển thị thông báo Toast
+    let toastTimer = null;
+    function showToast(msg) {
+      el.toastMessage.textContent = msg;
+      el.toast.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        el.toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => el.toast.classList.add('hidden'), 300);
+      }, 2800);
+    }
+
+    // Render giao diện Segmented Toggle & danh sách đầu lụa theo Hệ Mesh hoặc Hệ T
+    function renderMeshSystemUI(targetSystem = null) {
+      if (targetSystem) {
+        state.meshUnitSystem = targetSystem;
+      }
+      const sys = state.meshUnitSystem;
+      const isMesh = sys === 'mesh';
+
+      // Cập nhật kiểu nút Segmented Toggle
+      el.btnUnitMesh.className = isMesh
+        ? 'py-1.5 px-2 text-xs font-extrabold rounded-lg transition cursor-pointer bg-blue-600 text-white shadow-xs'
+        : 'py-1.5 px-2 text-xs font-bold rounded-lg transition cursor-pointer text-blue-900 hover:bg-white/60';
+      el.btnUnitT.className = !isMesh
+        ? 'py-1.5 px-2 text-xs font-extrabold rounded-lg transition cursor-pointer bg-blue-600 text-white shadow-xs'
+        : 'py-1.5 px-2 text-xs font-bold rounded-lg transition cursor-pointer text-blue-900 hover:bg-white/60';
+
+      // Nạp danh sách đầu lụa thuộc hệ đang chọn
+      const presets = MESH_SYSTEM_PRESETS[sys];
+      const savedKey = state.selectedMeshKeyBySystem[sys];
+      const validKey = presets[savedKey] ? savedKey : Object.keys(presets)[2];
+      state.selectedMeshKeyBySystem[sys] = validKey;
+
+      el.selectMeshType.innerHTML = Object.keys(presets)
+        .map((k) => {
+          const item = presets[k];
+          const currentGsm = state.gsmMapsBySystem[sys][k] ?? item.gsm;
+          const displayLabel = item.optionLabel.replace(/\(\d+\s*g\/m²\)/, `(${currentGsm} g/m²)`);
+          return `<option value="${k}" ${k === validKey ? 'selected' : ''}>${escapeHtml(displayLabel)}</option>`;
+        })
+        .join('');
+
+      // Cập nhật ô định mức g/m² & dòng quy đổi tương ứng
+      const activeGsm = state.gsmMapsBySystem[sys][validKey] ?? presets[validKey].gsm;
+      el.inputInkGsm.value = activeGsm;
+      el.meshConversionText.innerHTML = `
+        <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
+        <span>Quy đổi: ${escapeHtml(presets[validKey].conversion)}</span>
+      `;
+      lucide.createIcons();
+
+      // Đồng bộ đơn vị gợi ý ở mục Loại mực UV (không ghi đè lựa chọn lụa)
+      updateInkMeshHint();
+    }
+
+    // Cập nhật gợi ý loại lụa phù hợp theo loại mực UV & hệ lưới đang chọn
+    function updateInkMeshHint() {
+      const inkKey = el.selectInkType.value;
+      const preset = DEFAULT_INK_PRESETS[inkKey];
+      if (!preset) {
+        el.inkMeshHint.classList.add('hidden');
+        return;
+      }
+      const hintText = state.meshUnitSystem === 'mesh' ? preset.hintMesh : preset.hintT;
+      el.inkMeshHintText.textContent = hintText;
+      el.inkMeshHint.classList.remove('hidden');
+    }
+
+    // Lưu & nạp cấu hình xưởng từ localStorage
+    function loadConfigFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          applyConfigToForm(DEFAULT_CONFIG);
+          return;
+        }
+        const saved = JSON.parse(raw);
+        applyConfigToForm({ ...DEFAULT_CONFIG, ...saved });
+      } catch (e) {
+        applyConfigToForm(DEFAULT_CONFIG);
+      }
+    }
+
+    function applyConfigToForm(cfg) {
+      el.selectSheetSize.value = cfg.sheetSize;
+      el.customSheetWrapper.classList.toggle('hidden', cfg.sheetSize !== 'custom');
+      el.inputCustomSheetW.value = cfg.customSheetW;
+      el.inputCustomSheetH.value = cfg.customSheetH;
+
+      const surfaceRadio = document.querySelector(`input[name="paper-surface"][value="${cfg.paperSurface}"]`);
+      if (surfaceRadio) surfaceRadio.checked = true;
+      el.inputSurfaceFactor.value = Number(cfg.surfaceFactor || cfg.paperSurface || 1.0).toFixed(2);
+
+      const defaultGsmMaps = buildDefaultGsmMaps();
+      state.gsmMapsBySystem = {
+        mesh: { ...defaultGsmMaps.mesh, ...(cfg.gsmMapsBySystem?.mesh || {}) },
+        t: { ...defaultGsmMaps.t, ...(cfg.gsmMapsBySystem?.t || {}) }
+      };
+      state.selectedMeshKeyBySystem = {
+        mesh: cfg.selectedMeshKeyBySystem?.mesh || 'm_120',
+        t: cfg.selectedMeshKeyBySystem?.t || 't_120'
+      };
+      state.meshUnitSystem = cfg.meshUnitSystem === 't' ? 't' : 'mesh';
+
+      state.inkPriceMap = { ...buildDefaultInkPriceMap(), ...(cfg.inkPriceMap || {}) };
+
+      const validInkKey = DEFAULT_INK_PRESETS[cfg.inkType] ? cfg.inkType : 'uv_gloss';
+      el.selectInkType.value = validInkKey;
+      if (validInkKey === 'uv_custom') {
+        setFormattedInputValue(el.inputInkPrice, cfg.customInkPrice || 180000);
+      } else {
+        setFormattedInputValue(el.inputInkPrice, state.inkPriceMap[validInkKey]);
+      }
+
+      renderMeshSystemUI(state.meshUnitSystem);
+
+      setFormattedInputValue(el.inputFrameWaste, cfg.frameWaste);
+      setFormattedInputValue(el.inputQty, cfg.qty);
+      setFormattedInputValue(el.inputFixedCost, cfg.fixedCost);
+      setFormattedInputValue(el.inputRunPrice, cfg.runPrice);
+      setFormattedInputValue(el.inputMinCharge, cfg.minCharge);
+
+      el.chkAutoSurcharge.checked = cfg.autoSurcharge !== false;
+      state.surchargeTiers =
+        Array.isArray(cfg.surchargeTiers) && cfg.surchargeTiers.length >= 2
+          ? JSON.parse(JSON.stringify(cfg.surchargeTiers))
+          : JSON.parse(JSON.stringify(DEFAULT_SURCHARGE_TIERS));
+      renderSurchargeTiersTable();
+
+      el.inputProfitPct.value = cfg.profitPct;
+      el.sliderProfitPct.value = Math.min(100, cfg.profitPct);
+
+      el.thresholdSlider.value = cfg.threshold;
+      el.thresholdValue.textContent = cfg.threshold;
+      el.invertSelection.checked = cfg.invert;
+    }
+
+    function saveConfigToStorage() {
+      const surfaceChecked = document.querySelector('input[name="paper-surface"]:checked');
+      const sys = state.meshUnitSystem;
+      const curMeshKey = el.selectMeshType.value;
+      state.selectedMeshKeyBySystem[sys] = curMeshKey;
+      state.gsmMapsBySystem[sys][curMeshKey] = Math.max(1, Number(el.inputInkGsm.value) || 22);
+
+      const currentInkKey = el.selectInkType.value;
+      const currentInkPrice = parseFormattedInt(el.inputInkPrice);
+      if (currentInkKey !== 'uv_custom') {
+        state.inkPriceMap[currentInkKey] = currentInkPrice;
+      }
+
+      const cfg = {
+        sheetSize: el.selectSheetSize.value,
+        customSheetW: Number(el.inputCustomSheetW.value) || 54,
+        customSheetH: Number(el.inputCustomSheetH.value) || 79,
+        paperSurface: surfaceChecked ? surfaceChecked.value : '1.0',
+        surfaceFactor: Math.max(0.5, Number(el.inputSurfaceFactor.value) || 1.0),
+        meshUnitSystem: sys,
+        selectedMeshKeyBySystem: { ...state.selectedMeshKeyBySystem },
+        gsmMapsBySystem: {
+          mesh: { ...state.gsmMapsBySystem.mesh },
+          t: { ...state.gsmMapsBySystem.t }
+        },
+        inkType: currentInkKey,
+        inkPriceMap: { ...state.inkPriceMap },
+        customInkPrice: currentInkPrice,
+        frameWaste: parseFormattedInt(el.inputFrameWaste),
+        qty: Math.max(1, parseFormattedInt(el.inputQty)),
+        fixedCost: parseFormattedInt(el.inputFixedCost),
+        runPrice: parseFormattedInt(el.inputRunPrice),
+        minCharge: parseFormattedInt(el.inputMinCharge),
+        autoSurcharge: el.chkAutoSurcharge.checked,
+        surchargeTiers: JSON.parse(JSON.stringify(state.surchargeTiers)),
+        profitPct: Math.max(0, Number(el.inputProfitPct.value) || 0),
+        threshold: Number(el.thresholdSlider.value) || 128,
+        invert: el.invertSelection.checked
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+        showToast('Đã lưu cấu hình xưởng, hệ lưới & bảng giá mực UV!');
+      } catch (e) {
+        showToast('Không thể lưu cấu hình vào trình duyệt.');
+      }
+    }
+
+    // Quản lý Bảng cài đặt thông số độ phủ % & phụ phí mảng lớn
+    function renderSurchargeTiersTable() {
+      const tiers = state.surchargeTiers;
+      const enabled = el.chkAutoSurcharge.checked;
+      el.surchargeTiersWrapper.classList.toggle('opacity-50', !enabled);
+
+      el.surchargeTiersBody.innerHTML = tiers
+        .map((tier, idx) => {
+          const isFirst = idx === 0;
+          const isLast = idx === tiers.length - 1;
+          const prevMax = isFirst ? 0 : tiers[idx - 1].maxPct;
+          const isActive = enabled && state.activeTierIndex === idx;
+
+          let rangeHtml = '';
+          if (isFirst) {
+            rangeHtml = `
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-slate-700">Mức 1:</span>
+                <span class="text-slate-600">Dưới</span>
+                <input type="number" data-tier-idx="${idx}" data-field="maxPct"
+                  value="${tier.maxPct}" min="1" max="98" step="1"
+                  class="tier-input w-14 text-center text-xs font-extrabold bg-slate-50 border border-slate-300 rounded-lg px-1.5 py-1 text-blue-700 focus:outline-none focus:border-blue-500 focus:bg-white" />
+                <span class="font-bold text-slate-700">%</span>
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(tier.label || 'Phủ ít / Logo nhỏ')}</div>
+            `;
+          } else if (isLast) {
+            rangeHtml = `
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-slate-700">Mức ${idx + 1}:</span>
+                <span class="text-slate-600">Từ</span>
+                <span class="tier-prev-label px-2 py-0.5 rounded-md bg-slate-100 font-extrabold text-slate-800">${prevMax}%</span>
+                <span class="text-slate-600">trở lên</span>
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(tier.label || 'Phủ kín / Tràn nền')}</div>
+            `;
+          } else {
+            rangeHtml = `
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-slate-700">Mức ${idx + 1}:</span>
+                <span class="text-slate-600">Từ</span>
+                <span class="tier-prev-label px-2 py-0.5 rounded-md bg-slate-100 font-extrabold text-slate-800">${prevMax}%</span>
+                <span class="text-slate-600">đến dưới</span>
+                <input type="number" data-tier-idx="${idx}" data-field="maxPct"
+                  value="${tier.maxPct}" min="${prevMax + 1}" max="99" step="1"
+                  class="tier-input w-14 text-center text-xs font-extrabold bg-slate-50 border border-slate-300 rounded-lg px-1.5 py-1 text-blue-700 focus:outline-none focus:border-blue-500 focus:bg-white" />
+                <span class="font-bold text-slate-700">%</span>
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(tier.label || 'Phủ mảng vừa / lớn')}</div>
+            `;
+          }
+
+          const canDelete = tiers.length > 2 && !isLast;
+
+          return `
+            <tr data-tier-row="${idx}" class="${isActive ? 'bg-blue-50/90 ring-1 ring-inset ring-blue-300' : 'hover:bg-slate-50/80'} transition-colors">
+              <td class="py-2 px-2.5 align-middle">
+                ${rangeHtml}
+              </td>
+              <td class="py-2 px-2 text-right align-middle whitespace-nowrap">
+                <div class="inline-flex items-center gap-1 justify-end">
+                  <span class="font-extrabold text-emerald-700">+</span>
+                  <input type="number" data-tier-idx="${idx}" data-field="surchargePct"
+                    value="${tier.surchargePct}" min="0" max="500" step="1"
+                    class="tier-input w-14 text-right text-xs font-extrabold bg-emerald-50/70 border border-emerald-300 rounded-lg px-1.5 py-1 text-emerald-900 focus:outline-none focus:border-emerald-600 focus:bg-white" />
+                  <span class="font-bold text-slate-700">%</span>
+                </div>
+              </td>
+              <td class="py-2 px-1.5 text-center align-middle">
+                ${
+                  canDelete
+                    ? `<button type="button" data-del-tier="${idx}" title="Xóa mức này"
+                        class="btn-del-tier p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                      </button>`
+                    : ''
+                }
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      lucide.createIcons();
+      bindSurchargeTierRowEvents();
+    }
+
+    function bindSurchargeTierRowEvents() {
+      el.surchargeTiersBody.querySelectorAll('.tier-input').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const idx = Number(inp.dataset.tierIdx);
+          const field = inp.dataset.field;
+          const val = Math.max(0, Number(inp.value) || 0);
+
+          if (field === 'surchargePct') {
+            state.surchargeTiers[idx].surchargePct = val;
+            recalculateAll();
+          } else if (field === 'maxPct') {
+            state.surchargeTiers[idx].maxPct = Math.min(99, Math.max(1, Math.round(val)));
+            for (let j = idx + 1; j < state.surchargeTiers.length - 1; j++) {
+              if (state.surchargeTiers[j].maxPct <= state.surchargeTiers[j - 1].maxPct) {
+                state.surchargeTiers[j].maxPct = Math.min(99, state.surchargeTiers[j - 1].maxPct + 5);
+              }
+            }
+            const rows = el.surchargeTiersBody.querySelectorAll('tr[data-tier-row]');
+            rows.forEach((row, rIdx) => {
+              if (rIdx > 0) {
+                const prevBadge = row.querySelector('.tier-prev-label');
+                if (prevBadge) {
+                  prevBadge.textContent = `${state.surchargeTiers[rIdx - 1].maxPct}%`;
+                }
+              }
+            });
+            recalculateAll();
+          }
+        });
+
+        inp.addEventListener('blur', () => {
+          if (inp.dataset.field === 'maxPct') {
+            const idx = Number(inp.dataset.tierIdx);
+            const minAllowed = idx === 0 ? 1 : state.surchargeTiers[idx - 1].maxPct + 1;
+            if (state.surchargeTiers[idx].maxPct < minAllowed) {
+              state.surchargeTiers[idx].maxPct = Math.min(99, minAllowed);
+            }
+            renderSurchargeTiersTable();
+            recalculateAll();
+          }
+        });
+      });
+
+      el.surchargeTiersBody.querySelectorAll('.btn-del-tier').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.delTier);
+          if (state.surchargeTiers.length <= 2) return;
+          state.surchargeTiers.splice(idx, 1);
+          renderSurchargeTiersTable();
+          recalculateAll();
+        });
+      });
+    }
+
+    function addNewSurchargeTier() {
+      const tiers = state.surchargeTiers;
+      if (tiers.length >= 7) {
+        showToast('Tối đa 7 mức phụ phí để bảng gọn gàng, dễ theo dõi!');
+        return;
+      }
+      const lastIdx = tiers.length - 1;
+      const prevMax = tiers[lastIdx - 1].maxPct;
+      const newMax = Math.min(95, prevMax + 15);
+      if (newMax <= prevMax) {
+        showToast('Mốc % đã sát 99%, hãy giảm bớt các mốc trên trước khi thêm!');
+        return;
+      }
+      const newSurcharge = Math.round((tiers[lastIdx - 1].surchargePct + tiers[lastIdx].surchargePct) / 2);
+      tiers.splice(lastIdx, 0, {
+        maxPct: newMax,
+        surchargePct: newSurcharge,
+        label: 'Mức phủ bổ sung'
+      });
+      renderSurchargeTiersTable();
+      recalculateAll();
+    }
+
+    // Tự động cắt bỏ 4 dấu bo góc & lề ngoài (cắt 3% lề ngoài mỗi cạnh)
+    function applyAutoCropMarks() {
+      if (!state.baseImageData) {
+        showToast('Vui lòng nạp file PDF trước khi cắt bo góc!');
+        return;
+      }
+      state.cropBox = { x1: 0.03, y1: 0.03, x2: 0.97, y2: 0.97 };
+      updateCropBadge();
+      processPixelsAndRenderOverlay();
+      showToast('Đã tự động cắt bỏ viền bo góc (cắt 3% lề ngoài mỗi cạnh)!');
+    }
+
+    // Nạp file PDF từ ArrayBuffer
+    async function loadPdfDocument(arrayBuffer, fileName, initialPage = 1) {
+      try {
+        state.fileName = fileName;
+        const cleanName = fileName.replace(/\.pdf$/i, '');
+        el.inputItemName.value = cleanName;
+        el.fileNameDisplay.textContent = fileName;
+        el.fileBadge.classList.remove('hidden');
+
+        const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+        state.pdfDoc = await loadingTask.promise;
+        state.numPages = state.pdfDoc.numPages;
+        state.currentPage = Math.min(Math.max(1, initialPage), state.numPages);
+
+        state.cropBox = { x1: 0, y1: 0, x2: 1, y2: 1 };
+        updateCropBadge();
+
+        updatePageNavUI();
+        await renderCurrentPdfPage();
+      } catch (err) {
+        console.error(err);
+        showToast('Lỗi đọc file PDF. Vui lòng kiểm tra lại file!');
+      }
+    }
+
+    function updatePageNavUI() {
+      if (state.numPages > 1) {
+        el.pageNavBar.classList.remove('hidden');
+        el.pageIndicator.textContent = `Trang ${state.currentPage} / ${state.numPages}`;
+        el.btnPrevPage.disabled = state.currentPage <= 1;
+        el.btnNextPage.disabled = state.currentPage >= state.numPages;
+      } else {
+        el.pageNavBar.classList.add('hidden');
+      }
+    }
+
+    function updateCropBadge() {
+      const isFull =
+        state.cropBox.x1 <= 0.002 &&
+        state.cropBox.y1 <= 0.002 &&
+        state.cropBox.x2 >= 0.998 &&
+        state.cropBox.y2 >= 0.998;
+      el.cropStatusBadge.classList.toggle('hidden', isFull);
+    }
+
+    // Render trang PDF hiện tại lên Canvas (luôn tô nền trắng #FFFFFF trước để chống sai số điểm ảnh trong suốt)
+    async function renderCurrentPdfPage() {
+      if (!state.pdfDoc) return;
+      const page = await state.pdfDoc.getPage(state.currentPage);
+
+      const viewport1x = page.getViewport({ scale: 1.0 });
+      state.pdfWidthCm = (viewport1x.width / 72) * 2.54;
+      state.pdfHeightCm = (viewport1x.height / 72) * 2.54;
+      const pdfAreaCm2 = state.pdfWidthCm * state.pdfHeightCm;
+
+      el.pdfSizeInfo.textContent = `${state.pdfWidthCm.toFixed(1)} × ${state.pdfHeightCm.toFixed(1)} cm (${fmtNum(pdfAreaCm2, 1)} cm²)`;
+
+      const maxDim = Math.max(viewport1x.width, viewport1x.height);
+      const scale = Math.min(2.8, Math.max(1.2, 1800 / maxDim));
+      state.renderScale = scale;
+
+      const viewport = page.getViewport({ scale });
+      const offscreen = document.createElement('canvas');
+      offscreen.width = Math.round(viewport.width);
+      offscreen.height = Math.round(viewport.height);
+      const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
+
+      offCtx.fillStyle = '#FFFFFF';
+      offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
+
+      await page.render({ canvasContext: offCtx, viewport }).promise;
+
+      state.canvasWidth = offscreen.width;
+      state.canvasHeight = offscreen.height;
+      state.baseImageData = offCtx.getImageData(0, 0, offscreen.width, offscreen.height);
+
+      el.emptyPreviewState.classList.add('hidden');
+      el.canvasContainer.classList.remove('hidden');
+
+      processPixelsAndRenderOverlay();
+    }
+
+    // Quét điểm ảnh trong vùng Crop Box, tô phủ màu đỏ bán trong suốt rgba(239, 68, 68, 0.55) lên vùng UV
+    function processPixelsAndRenderOverlay(customBox = null) {
+      if (!state.baseImageData) {
+        recalculateAll(0);
+        return;
+      }
+
+      const box = customBox || state.cropBox;
+      const W = state.canvasWidth;
+      const H = state.canvasHeight;
+
+      const minX = Math.max(0, Math.floor(Math.min(box.x1, box.x2) * W));
+      const maxX = Math.min(W, Math.ceil(Math.max(box.x1, box.x2) * W));
+      const minY = Math.max(0, Math.floor(Math.min(box.y1, box.y2) * H));
+      const maxY = Math.min(H, Math.ceil(Math.max(box.y1, box.y2) * H));
+
+      const threshold = Number(el.thresholdSlider.value);
+      const invert = el.invertSelection.checked;
+
+      const canvas = el.previewCanvas;
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const src = state.baseImageData.data;
+      const outImg = ctx.createImageData(W, H);
+      const dst = outImg.data;
+
+      let uvPixelCount = 0;
+
+      // Pha trộn màu đỏ bán trong suốt rgba(239, 68, 68, 0.55) trên nền gốc
+      const alpha = 0.55;
+      const invAlpha = 1 - alpha;
+
+      for (let y = 0; y < H; y++) {
+        const inY = y >= minY && y < maxY;
+        for (let x = 0; x < W; x++) {
+          const idx = (y * W + x) * 4;
+          const r = src[idx];
+          const g = src[idx + 1];
+          const b = src[idx + 2];
+
+          if (inY && x >= minX && x < maxX) {
+            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+            const isUv = invert ? lum > threshold : lum <= threshold;
+
+            if (isUv) {
+              uvPixelCount++;
+              dst[idx] = Math.round(239 * alpha + r * invAlpha);
+              dst[idx + 1] = Math.round(68 * alpha + g * invAlpha);
+              dst[idx + 2] = Math.round(68 * alpha + b * invAlpha);
+              dst[idx + 3] = 255;
+            } else {
+              dst[idx] = r;
+              dst[idx + 1] = g;
+              dst[idx + 2] = b;
+              dst[idx + 3] = 255;
+            }
+          } else {
+            dst[idx] = Math.round(r * 0.45 + 120);
+            dst[idx + 1] = Math.round(g * 0.45 + 125);
+            dst[idx + 2] = Math.round(b * 0.45 + 135);
+            dst[idx + 3] = 255;
+          }
+        }
+      }
+
+      ctx.putImageData(outImg, 0, 0);
+
+      // Tính kích thước & diện tích vùng đo (Crop Box)
+      const cropWcm = Math.abs(box.x2 - box.x1) * state.pdfWidthCm;
+      const cropHcm = Math.abs(box.y2 - box.y1) * state.pdfHeightCm;
+      const cropAreaCm2 = cropWcm * cropHcm;
+      el.cropSizeInfo.textContent = `${fmtNum(cropAreaCm2, 1)} cm² (${cropWcm.toFixed(1)} × ${cropHcm.toFixed(1)} cm)`;
+
+      // Vẽ viền nét đứt màu xanh dương + nhãn kích thước vùng chọn nếu không phải toàn trang
+      const isCustomCrop =
+        Math.min(box.x1, box.x2) > 0.002 ||
+        Math.min(box.y1, box.y2) > 0.002 ||
+        Math.max(box.x1, box.x2) < 0.998 ||
+        Math.max(box.y1, box.y2) < 0.998;
+
+      if (isCustomCrop) {
+        const rx = minX;
+        const ry = minY;
+        const rw = maxX - minX;
+        const rh = maxY - minY;
+
+        ctx.save();
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = Math.max(3, Math.round(W / 320));
+        ctx.setLineDash([12, 8]);
+        ctx.strokeRect(rx, ry, rw, rh);
+
+        const label = `Vùng đo: ${cropWcm.toFixed(1)} × ${cropHcm.toFixed(1)} cm (${fmtNum(cropAreaCm2, 1)} cm²)`;
+        const fontSize = Math.max(18, Math.round(W / 45));
+        ctx.font = `bold ${fontSize}px Inter, sans-serif`;
+        const textMetrics = ctx.measureText(label);
+        const padX = 12;
+        const boxH = fontSize + 14;
+        const labelY = ry > boxH + 6 ? ry - boxH - 4 : ry + 6;
+
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(rx, labelY, textMetrics.width + padX * 2, boxH);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label, rx + padX, labelY + fontSize + 2);
+        ctx.restore();
+      }
+
+      const cm2PerPixel = (state.pdfWidthCm / W) * (state.pdfHeightCm / H);
+      const sheetUvCm2 = uvPixelCount * cm2PerPixel;
+
+      recalculateAll(sheetUvCm2);
+    }
+
+    // Tính toán toàn bộ định mức mực, giá vốn, % lợi nhuận, giá báo khách & cập nhật UI
+    function recalculateAll(measuredSheetUvCm2 = null) {
+      const sheetUvCm2 =
+        measuredSheetUvCm2 !== null
+          ? measuredSheetUvCm2
+          : state.currentCalc
+            ? state.currentCalc.sheetUvCm2
+            : 0;
+
+      // Xác định khổ giấy chạy máy thực tế (cm)
+      const sheetPreset = el.selectSheetSize.value;
+      let machineSheetW = state.pdfWidthCm;
+      let machineSheetH = state.pdfHeightCm;
+      let sheetLabel = 'Theo file PDF';
+
+      if (sheetPreset === 'pdf') {
+        sheetLabel =
+          state.pdfWidthCm > 0
+            ? `${state.pdfWidthCm.toFixed(1)}×${state.pdfHeightCm.toFixed(1)} cm`
+            : 'Theo trang PDF';
+      } else if (sheetPreset === 'custom') {
+        machineSheetW = Math.max(0.1, Number(el.inputCustomSheetW.value) || 54);
+        machineSheetH = Math.max(0.1, Number(el.inputCustomSheetH.value) || 79);
+        sheetLabel = `${machineSheetW}×${machineSheetH} cm`;
+      } else {
+        const parts = sheetPreset.split('x').map(Number);
+        machineSheetW = parts[0];
+        machineSheetH = parts[1];
+        sheetLabel = `${machineSheetW}×${machineSheetH} cm`;
+      }
+
+      const machineSheetAreaCm2 = machineSheetW * machineSheetH;
+      const rawCoveragePct = machineSheetAreaCm2 > 0 ? (sheetUvCm2 / machineSheetAreaCm2) * 100 : 0;
+      const isExceedingSheet = machineSheetAreaCm2 > 0 && sheetUvCm2 > machineSheetAreaCm2;
+      const coveragePct = Math.min(100, rawCoveragePct);
+
+      // Phân bậc phụ phí mảng lớn dựa trên Bảng cài đặt thông số độ phủ %
+      const autoSurchargeEnabled = el.chkAutoSurcharge.checked;
+      let surchargePct = 0;
+      let matchedTierIdx = -1;
+      let tierText = 'Chưa có dữ liệu';
+      let tierClass = 'bg-slate-700 text-slate-300';
+
+      if (sheetUvCm2 <= 0) {
+        tierText = 'Chưa có vùng UV';
+        state.activeTierIndex = -1;
+      } else {
+        const tiers = state.surchargeTiers;
+        for (let i = 0; i < tiers.length; i++) {
+          const isLast = i === tiers.length - 1;
+          if (isLast || coveragePct < tiers[i].maxPct) {
+            matchedTierIdx = i;
+            break;
+          }
+        }
+        state.activeTierIndex = matchedTierIdx;
+        const activeTier = tiers[matchedTierIdx] || { surchargePct: 0, label: '' };
+        surchargePct = autoSurchargeEnabled ? Number(activeTier.surchargePct) || 0 : 0;
+
+        if (!autoSurchargeEnabled) {
+          tierText = `Mức ${matchedTierIdx + 1} (Đang tắt phụ phí)`;
+          tierClass = 'bg-slate-700 text-slate-300';
+        } else {
+          tierText = `Mức ${matchedTierIdx + 1}: ${activeTier.label || 'Phụ phí phủ'} (+${surchargePct}%)`;
+          if (surchargePct === 0) {
+            tierClass = 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+          } else if (surchargePct <= 25) {
+            tierClass = 'bg-amber-500/20 text-amber-300 border border-amber-400/30';
+          } else {
+            tierClass = 'bg-rose-500/20 text-rose-300 border border-rose-400/30';
+          }
+        }
+      }
+
+      // Cập nhật highlight dòng đang áp dụng trên bảng phụ phí mà không làm mất focus input
+      el.surchargeTiersBody.querySelectorAll('tr[data-tier-row]').forEach((row) => {
+        const rIdx = Number(row.dataset.tierRow);
+        const isCurrent = autoSurchargeEnabled && rIdx === state.activeTierIndex;
+        row.classList.toggle('bg-blue-50/90', isCurrent);
+        row.classList.toggle('ring-1', isCurrent);
+        row.classList.toggle('ring-inset', isCurrent);
+        row.classList.toggle('ring-blue-300', isCurrent);
+      });
+
+      el.coverageTierBadge.textContent = tierText;
+      el.coverageTierBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-bold ${tierClass}`;
+
+      // Định mức mực theo loại lụa, hệ số bề mặt giấy & hao hụt dính khung
+      const inkGsm = Math.max(0, Number(el.inputInkGsm.value) || 0);
+      const surfaceFactor = Math.max(0.5, Number(el.inputSurfaceFactor.value) || 1.0);
+      const frameWasteGram = parseFormattedInt(el.inputFrameWaste);
+
+      const qty = Math.max(1, parseFormattedInt(el.inputQty));
+      const inkPricePerKg = parseFormattedInt(el.inputInkPrice);
+      const fixedCost = parseFormattedInt(el.inputFixedCost);
+      const baseRunPrice = parseFormattedInt(el.inputRunPrice);
+      const minCharge = parseFormattedInt(el.inputMinCharge);
+      const profitPct = Math.max(0, Number(el.inputProfitPct.value) || 0);
+
+      // Công thức lượng mực UV (kg)
+      const sheetUvM2 = sheetUvCm2 / 10000;
+      const totalAreaM2 = sheetUvM2 * qty;
+      const netInkGram = sheetUvM2 * inkGsm * surfaceFactor * qty;
+      const appliedWasteGram = sheetUvCm2 > 0 ? frameWasteGram : 0;
+      const netInkKg = netInkGram / 1000;
+      const wasteInkKg = appliedWasteGram / 1000;
+      const totalInkKg = (netInkGram + appliedWasteGram) / 1000;
+
+      // (a) Chi tiết & Tổng giá vốn sản xuất
+      const netInkCost = netInkKg * inkPricePerKg;
+      const wasteInkCost = wasteInkKg * inkPricePerKg;
+      const baseRunCost = qty * baseRunPrice;
+      const surchargeRunCost = baseRunCost * (surchargePct / 100);
+      const totalCost = fixedCost + netInkCost + wasteInkCost + baseRunCost + surchargeRunCost;
+
+      // (b) Giá tính theo % lợi nhuận & (c) Tổng giá báo khách (Đảm bảo Giá vốn + Lợi nhuận = Tổng giá báo khách)
+      const priceWithProfit = totalCost * (1 + profitPct / 100);
+      const isMinApplied = sheetUvCm2 > 0 && minCharge > priceWithProfit;
+      const finalCustomerTotal = isMinApplied ? minCharge : priceWithProfit;
+      const actualProfitAmount = finalCustomerTotal - totalCost;
+      const finalUnitPrice = finalCustomerTotal / qty;
+
+      // Cập nhật số liệu lên giao diện
+      el.resSheetUvCm2.textContent = fmtNum(sheetUvCm2, 1);
+      el.resSheetUvM2.textContent = fmtNum(sheetUvM2, 4);
+      el.resCoveragePct.textContent = fmtNum(rawCoveragePct, 1);
+      el.resTotalAreaM2.textContent = `${fmtNum(totalAreaM2, 2)} m²`;
+      el.resNetInkKg.textContent = fmtNum(netInkKg, 2);
+      el.resWasteInkKg.textContent = fmtNum(wasteInkKg, 2);
+      el.resTotalInkKg.textContent = `${fmtNum(totalInkKg, 2)} kg`;
+
+      el.resNetInkGramsLbl.textContent = `${formatDots(Math.round(netInkGram))} g`;
+      el.resWasteInkGramsLbl.textContent = `${formatDots(appliedWasteGram)} g`;
+      el.resCostNetInk.textContent = `${fmtVND(netInkCost)} đ`;
+      el.resCostWasteInk.textContent = `${fmtVND(wasteInkCost)} đ`;
+      el.resCostFixed.textContent = `${fmtVND(fixedCost)} đ`;
+      el.resCostBaseRun.textContent = `${fmtVND(baseRunCost)} đ`;
+      el.resSurchargeLabel.textContent = `+${surchargePct}%`;
+      el.resCostSurchargeRun.textContent = `+${fmtVND(surchargeRunCost)} đ`;
+      el.resTotalCost.textContent = `${fmtVND(totalCost)} đ`;
+
+      el.resProfitPctLabel.textContent = isMinApplied
+        ? `tối thiểu, đặt ${fmtNum(profitPct, 0)}%`
+        : `${fmtNum(profitPct, 0)}%`;
+      el.resProfitAmount.textContent = `${actualProfitAmount >= 0 ? '+' : ''}${fmtVND(actualProfitAmount)} đ`;
+
+      el.minChargeAlert.classList.toggle('hidden', !isMinApplied);
+      el.resMinChargeVal.textContent = `${fmtVND(minCharge)} đ`;
+
+      el.resUnitPrice.textContent = fmtVND(finalUnitPrice);
+      el.resTotalPrice.textContent = fmtVND(finalCustomerTotal);
+
+      // Cập nhật hộp cảnh báo kỹ thuật thông minh
+      renderTechWarnings({
+        sheetUvCm2,
+        isExceedingSheet,
+        sheetLabel,
+        coveragePct,
+        meshUnitSystem: state.meshUnitSystem,
+        meshKey: el.selectMeshType.value,
+        inkType: el.selectInkType.value,
+        frameWasteGram: appliedWasteGram,
+        totalInkGram: netInkGram + appliedWasteGram
+      });
+
+      const sys = state.meshUnitSystem;
+      const meshKey = el.selectMeshType.value;
+      const meshShortName = MESH_SYSTEM_PRESETS[sys]?.[meshKey]?.shortLabel || 'Lụa 120 Mesh';
+      const inkShortName = DEFAULT_INK_PRESETS[el.selectInkType.value]?.label || 'UV Bóng định hình';
+
+      state.currentCalc = {
+        name: el.inputItemName.value.trim() || 'Hạng mục UV định hình',
+        sheetLabel,
+        sheetUvCm2,
+        sheetUvM2,
+        coveragePct: rawCoveragePct,
+        meshShortName,
+        inkShortName,
+        qty,
+        totalInkKg,
+        totalCost,
+        profitAmount: actualProfitAmount,
+        unitPrice: finalUnitPrice,
+        totalPrice: finalCustomerTotal,
+        isMinApplied
+      };
+
+      updateZaloMessage();
+    }
+
+    // Hộp cảnh báo kỹ thuật thông minh
+    function renderTechWarnings({
+      sheetUvCm2,
+      isExceedingSheet,
+      sheetLabel,
+      coveragePct,
+      meshUnitSystem,
+      meshKey,
+      inkType,
+      frameWasteGram,
+      totalInkGram
+    }) {
+      const warnings = [];
+      if (sheetUvCm2 > 0) {
+        if (isExceedingSheet) {
+          warnings.push(
+            `Cảnh báo khổ giấy: Diện tích UV đo được (${fmtNum(sheetUvCm2, 1)} cm²) đang lớn hơn khổ giấy chạy máy (${sheetLabel}) (>100%). Vui lòng kiểm tra lại khổ giấy!`
+          );
+        }
+        if (coveragePct > 40) {
+          warnings.push('Mảng phủ UV lớn (>40%): Cần giảm tốc độ băng tải sấy & xếp giấy thưa chống dính mặt.');
+        }
+        if (inkType === 'uv_glitter') {
+          const isCoarseEnough =
+            (meshUnitSystem === 'mesh' && meshKey === 'm_60_70') ||
+            (meshUnitSystem === 't' && meshKey === 't_60_70');
+          if (!isCoarseEnough) {
+            warnings.push('UV Kim tuyến hạt 1/360 có hạt lớn: Nên chọn Lụa 60 – 70 Mesh (hoặc lưới thưa 24T–35T) để thoát hạt đều, không nghẹt bản.');
+          }
+        }
+        if (
+          (meshUnitSystem === 'mesh' && (meshKey === 'm_60_70' || meshKey === 'm_80_90')) ||
+          (meshUnitSystem === 't' && (meshKey === 't_60_70' || meshKey === 't_80_90'))
+        ) {
+          warnings.push('Kéo lớp mực dày: Khuyến nghị bật 2 bóng đèn sấy UV để mực chín sâu tận đáy.');
+        }
+        if (totalInkGram > 0 && frameWasteGram / totalInkGram > 0.5) {
+          warnings.push('Đơn ít tờ: Hao hụt mực dính khung chiếm >50% tổng lượng mực tiêu hao.');
+        }
+      }
+
+      if (warnings.length === 0) {
+        el.techWarningsBox.classList.add('hidden');
+        el.techWarningsBox.innerHTML = '';
+        return;
+      }
+
+      el.techWarningsBox.classList.remove('hidden');
+      el.techWarningsBox.innerHTML = warnings
+        .map(
+          (w) => `
+          <div class="flex items-start gap-2 text-[11px] text-amber-200 bg-amber-950/60 border border-amber-500/30 rounded-xl px-3 py-2">
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5"></i>
+            <span>${w}</span>
+          </div>`
+        )
+        .join('');
+      lucide.createIcons();
+    }
+
+    // Quản lý giỏ báo giá gộp nhiều mã hàng
+    function addCurrentItemToQuote() {
+      const c = state.currentCalc;
+      if (!c || c.sheetUvCm2 <= 0) {
+        showToast('Vui lòng nạp file PDF hoặc tải bản vẽ mẫu trước khi thêm vào báo giá!');
+        return;
+      }
+
+      state.quoteItems.push({
+        id: Date.now() + Math.random(),
+        ...c
+      });
+
+      renderQuoteTable();
+      updateZaloMessage();
+      showToast(`Đã thêm "${c.name}" vào bảng báo giá tổng!`);
+    }
+
+    function removeQuoteItem(id) {
+      state.quoteItems = state.quoteItems.filter((item) => item.id !== id);
+      renderQuoteTable();
+      updateZaloMessage();
+    }
+
+    function renderQuoteTable() {
+      const count = state.quoteItems.length;
+      el.quoteItemsCount.textContent = count;
+      el.btnClearQuote.classList.toggle('hidden', count === 0);
+      el.quoteTableWrapper.classList.toggle('hidden', count === 0);
+
+      if (count === 0) {
+        el.quoteTableBody.innerHTML = '';
+        el.quoteGrandTotal.textContent = '0 đ';
+        return;
+      }
+
+      let grandTotal = 0;
+      el.quoteTableBody.innerHTML = state.quoteItems
+        .map((item) => {
+          grandTotal += item.totalPrice;
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2 px-2.5">
+                <div class="font-bold text-slate-800">${escapeHtml(item.name)}</div>
+                <div class="text-[11px] text-slate-500">${escapeHtml(item.inkShortName)} • ${escapeHtml(item.meshShortName)} (${item.sheetLabel})</div>
+              </td>
+              <td class="py-2 px-2 text-right">
+                <div class="font-semibold text-slate-800">${item.qty.toLocaleString('vi-VN')} tờ</div>
+                <div class="text-[11px] text-blue-600">${fmtNum(item.coveragePct, 1)}% (${fmtNum(item.sheetUvCm2, 0)} cm²)</div>
+              </td>
+              <td class="py-2 px-2 text-right font-medium text-slate-600">
+                ${fmtNum(item.totalInkKg, 2)} kg
+              </td>
+              <td class="py-2 px-2.5 text-right">
+                <div class="font-bold text-slate-900">${fmtVND(item.totalPrice)} đ</div>
+                <div class="text-[11px] text-slate-500">${fmtVND(item.unitPrice)} đ/tờ</div>
+              </td>
+              <td class="py-2 px-1.5 text-center">
+                <button type="button" onclick="removeQuoteItem(${item.id})" title="Xóa dòng này"
+                  class="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      el.quoteGrandTotal.textContent = `${fmtVND(grandTotal)} đ`;
+      lucide.createIcons();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Tạo nội dung tin nhắn báo giá Zalo
+    function updateZaloMessage() {
+      const items =
+        state.quoteItems.length > 0
+          ? state.quoteItems
+          : state.currentCalc && state.currentCalc.sheetUvCm2 > 0
+            ? [state.currentCalc]
+            : [];
+
+      if (items.length === 0) {
+        el.zaloPreviewText.value =
+          '📋 BÁO GIÁ GIA CÔNG UV ĐỊNH HÌNH\n(Vui lòng nạp file PDF hoặc tải bản vẽ mẫu để hệ thống xuất báo giá tự động)';
+        return;
+      }
+
+      const lines = ['📋 BÁO GIÁ GIA CÔNG UV ĐỊNH HÌNH', '--------------------------------'];
+      let grandTotal = 0;
+
+      items.forEach((it, idx) => {
+        grandTotal += it.totalPrice;
+        const prefix = items.length > 1 ? `${idx + 1}. ` : '• ';
+        lines.push(`${prefix}${it.name}`);
+        lines.push(`   - Loại mực & lụa: ${it.inkShortName} | ${it.meshShortName} | Khổ ${it.sheetLabel}`);
+        lines.push(`   - Diện tích phủ UV: ${fmtNum(it.sheetUvCm2, 1)} cm²/tờ (${fmtNum(it.coveragePct, 1)}%)`);
+        lines.push(`   - Số lượng: ${it.qty.toLocaleString('vi-VN')} tờ`);
+        lines.push(
+          `   - Đơn giá: ${fmtVND(it.unitPrice)} đ/tờ ➔ Thành tiền: ${fmtVND(it.totalPrice)} đ${it.isMinApplied ? ' (Áp dụng đơn tối thiểu)' : ''}`
+        );
+      });
+
+      lines.push('--------------------------------');
+      lines.push(`💰 TỔNG CỘNG: ${fmtVND(grandTotal)} đ`);
+      lines.push('(Giá đã bao gồm xuất phim, chụp bản lụa & mực UV. Chưa bao gồm VAT)');
+
+      el.zaloPreviewText.value = lines.join('\n');
+    }
+
+    // Tương tác vẽ Crop Box bằng chuột hoặc cảm ứng trên Canvas
+    function setupCanvasCropInteraction() {
+      const canvas = el.previewCanvas;
+
+      function getNormalizedPos(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+        return { x: nx, y: ny };
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!state.baseImageData) return;
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        state.isDraggingCrop = true;
+        state.dragStart = getNormalizedPos(e.clientX, e.clientY);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!state.isDraggingCrop) return;
+        const curr = getNormalizedPos(e.clientX, e.clientY);
+        const tempBox = {
+          x1: Math.min(state.dragStart.x, curr.x),
+          y1: Math.min(state.dragStart.y, curr.y),
+          x2: Math.max(state.dragStart.x, curr.x),
+          y2: Math.max(state.dragStart.y, curr.y)
+        };
+        processPixelsAndRenderOverlay(tempBox);
+      });
+
+      canvas.addEventListener('pointerup', (e) => {
+        if (!state.isDraggingCrop) return;
+        state.isDraggingCrop = false;
+        const curr = getNormalizedPos(e.clientX, e.clientY);
+        const dx = Math.abs(curr.x - state.dragStart.x);
+        const dy = Math.abs(curr.y - state.dragStart.y);
+
+        if (dx > 0.015 && dy > 0.015) {
+          state.cropBox = {
+            x1: Math.min(state.dragStart.x, curr.x),
+            y1: Math.min(state.dragStart.y, curr.y),
+            x2: Math.max(state.dragStart.x, curr.x),
+            y2: Math.max(state.dragStart.y, curr.y)
+          };
+          updateCropBadge();
+          processPixelsAndRenderOverlay();
+          showToast('Đã cập nhật vùng đo (loại bỏ bo góc ngoài khung)!');
+        } else {
+          processPixelsAndRenderOverlay();
+        }
+      });
+    }
+
+    // Tạo file PDF mẫu 1 trang có bo góc 4 góc, dòng ghi chú ngoài lề, logo + hoa văn UV
+    function createSamplePdfBuffer() {
+      // Khổ 35 x 50 cm -> 992.13 x 1417.32 pt
+      const W = 992.13;
+      const H = 1417.32;
+
+      const cmd = [];
+      cmd.push('0 g 0 G');
+
+      // 4 Dấu bo góc (Crop marks) ở 4 góc trang PDF
+      cmd.push('2.5 w');
+      cmd.push('22 58 m 58 58 l S 58 22 m 58 58 l S');
+      cmd.push(`${W - 58} 58 m ${W - 22} 58 l S ${W - 58} 22 m ${W - 58} 58 l S`);
+      cmd.push(`22 ${H - 58} m 58 ${H - 58} l S 58 ${H - 58} m 58 ${H - 22} l S`);
+      cmd.push(`${W - 58} ${H - 58} m ${W - 22} ${H - 58} l S ${W - 58} ${H - 58} m ${W - 58} ${H - 22} l S`);
+
+      // Dòng ghi chú ngoài lề ở mép dưới
+      cmd.push('BT /F1 17 Tf 82 28 Td (BAN PHIM UV DINH HINH - KHACH HANG: CONG TY BAO BI ABC - KHO 35x50 CM) Tj ET');
+
+      // Vùng họa tiết UV định hình ở giữa (Dàn 2 hộp mỹ phẩm trên/dưới)
+      const boxesY = [135, 755];
+      for (const by of boxesY) {
+        const bx = 130;
+        const bw = W - 260;
+        const bh = 520;
+
+        cmd.push('10 w');
+        cmd.push(`${bx} ${by} ${bw} ${bh} re S`);
+        cmd.push('3 w');
+        cmd.push(`${bx + 18} ${by + 18} ${bw - 36} ${bh - 36} re S`);
+        cmd.push(`${bx + 18} ${by + 18} ${bw - 36} 95 re f`);
+
+        // Logo hình thoi trung tâm
+        const cx = bx + bw / 2;
+        const cy = by + 335;
+        cmd.push(`${cx} ${cy + 85} m ${cx + 85} ${cy} l ${cx} ${cy - 85} l ${cx - 85} ${cy} l h f`);
+
+        // Hoa văn sọc trang trí hai bên
+        for (let k = 0; k < 6; k++) {
+          const yy = by + 280 + k * 20;
+          cmd.push(`${bx + 65} ${yy} 165 9 re f`);
+          cmd.push(`${bx + bw - 230} ${yy} 165 9 re f`);
+        }
+
+        // Chữ tiêu đề phủ UV
+        cmd.push('BT /F1 42 Tf');
+        cmd.push(`${bx + 155} ${by + 165} Td (LUXURY COSMETICS) Tj ET`);
+      }
+
+      const contentStream = cmd.join('\n');
+
+      const objects = [
+        '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+        '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+        `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n`,
+        `4 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}\nendstream\nendobj\n`,
+        '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n'
+      ];
+
+      let pdf = '%PDF-1.4\n';
+      const offsets = [0];
+      for (const obj of objects) {
+        offsets.push(pdf.length);
+        pdf += obj;
+      }
+
+      const xrefOffset = pdf.length;
+      pdf += `xref\n0 ${objects.length + 1}\n`;
+      pdf += '0000000000 65535 f \n';
+      for (let i = 1; i <= objects.length; i++) {
+        pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+      }
+      pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+
+      return new TextEncoder().encode(pdf).buffer;
+    }
+
+    // Gắn toàn bộ sự kiện điều khiển
+    function bindAllEvents() {
+      // Kéo thả & chọn file PDF
+      el.dropZone.addEventListener('click', () => el.pdfInput.click());
+
+      el.dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.dropZone.classList.add('border-blue-600', 'bg-blue-50/70');
+      });
+
+      el.dropZone.addEventListener('dragleave', () => {
+        el.dropZone.classList.remove('border-blue-600', 'bg-blue-50/70');
+      });
+
+      el.dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropZone.classList.remove('border-blue-600', 'bg-blue-50/70');
+        const file = e.dataTransfer.files[0];
+        if (!file) return;
+        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+          const reader = new FileReader();
+          reader.onload = (ev) => loadPdfDocument(ev.target.result, file.name, 1);
+          reader.readAsArrayBuffer(file);
+        } else {
+          showToast('Vui lòng chọn file định dạng .PDF!');
+        }
+      });
+
+      el.pdfInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => loadPdfDocument(ev.target.result, file.name, 1);
+        reader.readAsArrayBuffer(file);
+      });
+
+      // Nút tải file PDF mẫu
+      el.btnLoadSample.addEventListener('click', () => {
+        const buf = createSamplePdfBuffer();
+        loadPdfDocument(buf, 'Hop_My_Pham_UV_Mau.pdf', 1);
+        showToast('Đã nạp bản vẽ mẫu có bo góc & ghi chú ngoài lề!');
+      });
+
+      // Lưu cấu hình & Khôi phục mặc định
+      el.btnSaveConfig.addEventListener('click', saveConfigToStorage);
+
+      el.btnResetDefaults.addEventListener('click', () => {
+        localStorage.removeItem(STORAGE_KEY);
+        applyConfigToForm(DEFAULT_CONFIG);
+        processPixelsAndRenderOverlay();
+        showToast('Đã khôi phục thông số mặc định!');
+      });
+
+      // Điều hướng trang PDF
+      el.btnPrevPage.addEventListener('click', () => {
+        if (state.currentPage > 1) {
+          state.currentPage--;
+          state.cropBox = { x1: 0, y1: 0, x2: 1, y2: 1 };
+          updateCropBadge();
+          updatePageNavUI();
+          renderCurrentPdfPage();
+        }
+      });
+
+      el.btnNextPage.addEventListener('click', () => {
+        if (state.currentPage < state.numPages) {
+          state.currentPage++;
+          state.cropBox = { x1: 0, y1: 0, x2: 1, y2: 1 };
+          updateCropBadge();
+          updatePageNavUI();
+          renderCurrentPdfPage();
+        }
+      });
+
+      // Đặt lại vùng chọn Crop Box về toàn trang & Tự động cắt bo góc
+      el.btnAutoCropMarks.addEventListener('click', applyAutoCropMarks);
+
+      el.btnResetCrop.addEventListener('click', () => {
+        state.cropBox = { x1: 0, y1: 0, x2: 1, y2: 1 };
+        updateCropBadge();
+        processPixelsAndRenderOverlay();
+        showToast('Đã đặt lại vùng đo về toàn bộ trang PDF!');
+      });
+
+      // Ngưỡng nhận diện mực đen & Đảo âm bản
+      el.thresholdSlider.addEventListener('input', (e) => {
+        el.thresholdValue.textContent = e.target.value;
+        processPixelsAndRenderOverlay();
+      });
+
+      el.invertSelection.addEventListener('change', () => {
+        processPixelsAndRenderOverlay();
+      });
+
+      // Chọn khổ giấy chạy máy
+      el.selectSheetSize.addEventListener('change', (e) => {
+        el.customSheetWrapper.classList.toggle('hidden', e.target.value !== 'custom');
+        recalculateAll();
+      });
+
+      // Đồng bộ radio bề mặt giấy -> ô hệ số hút keo
+      document.querySelectorAll('input[name="paper-surface"]').forEach((radio) => {
+        radio.addEventListener('change', (e) => {
+          el.inputSurfaceFactor.value = Number(e.target.value).toFixed(2);
+          recalculateAll();
+        });
+      });
+
+      el.inputSurfaceFactor.addEventListener('input', () => recalculateAll());
+
+      // Chuyển đổi Segmented Toggle: Hệ Mesh (sợi/inch) vs Hệ T (sợi/cm)
+      el.btnUnitMesh.addEventListener('click', () => {
+        if (state.meshUnitSystem === 'mesh') return;
+        renderMeshSystemUI('mesh');
+        recalculateAll();
+      });
+
+      el.btnUnitT.addEventListener('click', () => {
+        if (state.meshUnitSystem === 't') return;
+        renderMeshSystemUI('t');
+        recalculateAll();
+      });
+
+      // Mục 1: Chọn Loại lụa kéo -> cập nhật ô Định mức g/m² & dòng quy đổi
+      el.selectMeshType.addEventListener('change', () => {
+        const sys = state.meshUnitSystem;
+        const meshKey = el.selectMeshType.value;
+        state.selectedMeshKeyBySystem[sys] = meshKey;
+        const preset = MESH_SYSTEM_PRESETS[sys][meshKey];
+        el.inputInkGsm.value = state.gsmMapsBySystem[sys][meshKey] ?? preset.gsm;
+        el.meshConversionText.innerHTML = `
+          <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
+          <span>Quy đổi: ${escapeHtml(preset.conversion)}</span>
+        `;
+        lucide.createIcons();
+        recalculateAll();
+      });
+
+      el.inputInkGsm.addEventListener('input', () => {
+        const sys = state.meshUnitSystem;
+        const meshKey = el.selectMeshType.value;
+        const val = Math.max(0, Number(el.inputInkGsm.value) || 0);
+        state.gsmMapsBySystem[sys][meshKey] = val;
+
+        // Cập nhật nhãn số g/m² ngay trên option đang chọn trong dropdown
+        const selectedOpt = el.selectMeshType.options[el.selectMeshType.selectedIndex];
+        if (selectedOpt) {
+          selectedOpt.textContent = selectedOpt.textContent.replace(/\(\d+\s*g\/m²\)/, `(${val} g/m²)`);
+        }
+        recalculateAll();
+      });
+
+      // Mục 2: Chọn Loại mực UV -> cập nhật ô Đơn giá mực & hiện dòng gợi ý lụa
+      el.selectInkType.addEventListener('change', () => {
+        const inkKey = el.selectInkType.value;
+        if (inkKey !== 'uv_custom') {
+          const savedPrice = state.inkPriceMap[inkKey] ?? DEFAULT_INK_PRESETS[inkKey].price;
+          setFormattedInputValue(el.inputInkPrice, savedPrice);
+        }
+        updateInkMeshHint();
+        recalculateAll();
+      });
+
+      // Checkbox phụ phí mảng lớn & Nút thêm mức phụ phí
+      el.chkAutoSurcharge.addEventListener('change', () => {
+        renderSurchargeTiersTable();
+        recalculateAll();
+      });
+
+      el.btnAddTier.addEventListener('click', addNewSurchargeTier);
+
+      // Đồng bộ ô nhập & thanh trượt % Lợi nhuận
+      el.inputProfitPct.addEventListener('input', () => {
+        const v = Math.max(0, Number(el.inputProfitPct.value) || 0);
+        el.sliderProfitPct.value = Math.min(100, v);
+        recalculateAll();
+      });
+
+      el.sliderProfitPct.addEventListener('input', () => {
+        el.inputProfitPct.value = el.sliderProfitPct.value;
+        recalculateAll();
+      });
+
+      // Các ô input cấu hình không cần dấu chấm hàng nghìn
+      [el.inputItemName, el.inputCustomSheetW, el.inputCustomSheetH].forEach((inp) => {
+        inp.addEventListener('input', () => recalculateAll());
+      });
+
+      // Giỏ báo giá & Zalo
+      el.btnAddToQuote.addEventListener('click', addCurrentItemToQuote);
+
+      el.btnClearQuote.addEventListener('click', () => {
+        state.quoteItems = [];
+        renderQuoteTable();
+        updateZaloMessage();
+        showToast('Đã xóa toàn bộ danh sách trong giỏ báo giá.');
+      });
+
+      el.btnCopyZalo.addEventListener('click', () => {
+        const text = el.zaloPreviewText.value;
+        if (!text) return;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Đã sao chép!');
+        } catch (e) {
+          showToast('Không thể sao chép tự động, vui lòng bôi đen và Ctrl+C.');
+        }
+        document.body.removeChild(ta);
+      });
+    }
+
+    // Khởi chạy ứng dụng
+    window.addEventListener('DOMContentLoaded', () => {
+      bindThousandSeparatorInputs();
+      loadConfigFromStorage();
+      setupCanvasCropInteraction();
+      bindAllEvents();
+      recalculateAll(0);
+    });
+  </script>
+</body>
+</html>
